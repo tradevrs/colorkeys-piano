@@ -83,6 +83,7 @@
           var kept = lk.concat(rk), cost = 0;
           g.forEach(function (n) { if (kept.indexOf(n) < 0) cost += n === top ? 10 : n === bot ? 4 : 1.5; }); // losing the melody hurts most, then the bass
           if (lk.length) cost += 0.03 * far(st.L, lk); if (rk.length) cost += 0.03 * far(st.R, rk);
+          lk.forEach(function (n) { if (n.h === 'R') cost += 0.6; }); rk.forEach(function (n) { if (n.h === 'L') cost += 0.6; }); /* keep each note in the hand the music gives it, unless that hand cannot play it */
           res.push({ lk: lk, rk: rk, cost: cost });
         }
       }

@@ -186,46 +186,71 @@
     return hand;
   }
 
-  // ---------------- fingering (dynamic programming over the whole piece, per hand) ----------------
-  // [minimum comfortable, maximum comfortable, maximum stretch] in semitones between two fingers
-  var SPAN = { '1-2': [1, 4, 6], '1-3': [2, 5, 7], '1-4': [3, 7, 9], '1-5': [5, 9, 12], '2-3': [1, 2, 4], '2-4': [2, 4, 6], '2-5': [3, 6, 8], '3-4': [1, 2, 3], '3-5': [2, 4, 6], '4-5': [1, 2, 3] };
+  // ---------------- fingering ----------------
+  // The ergonomic model of Parncutt, Sloboda, Clarke, Raekallio & Desain (1997, "An ergonomic model of keyboard
+  // fingering for melodic fragments", Music Perception 14), with the refinements of Jacobs (2001), extended to chords:
+  // every candidate fingering gets difficulty points from the published rules, and the easiest path through the whole
+  // piece wins (dynamic programming over three notes at a time, because two of the rules look at three notes).
+  // Their span table, in semitones from the lower-numbered finger to the higher one (right hand; mirrored for the left):
+  // [MinPrac, MinComf, MinRel, MaxRel, MaxComf, MaxPrac]
+  var PT = {
+    '1-2': [-5, -3, 1, 5, 8, 10], '1-3': [-4, -2, 3, 7, 10, 12], '1-4': [-3, -1, 5, 9, 12, 14], '1-5': [-1, 1, 7, 10, 13, 15],
+    '2-3': [1, 1, 1, 2, 3, 5], '2-4': [1, 1, 3, 4, 5, 7], '2-5': [2, 2, 5, 6, 8, 10], '3-4': [1, 1, 1, 2, 2, 4], '3-5': [1, 1, 3, 4, 5, 7], '4-5': [1, 1, 1, 2, 3, 5]
+  };
+  // weights tuned against textbook fingerings (scales, arpeggios, chords, known melodies)
+  var FW = { cross: 0.5, thumbReach: 3, chordWide: 0.5, same3: 1.5, weak: 0.5, pos: 2, possize: 1, crossPass: 1, crossBase: 1, layout: 1.5, chordMove: 0.2, thumbBlack: 3 };
+  var WHITE = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; function wk(m) { return Math.floor(m / 12) * 7 + WHITE[((m % 12) + 12) % 12]; } // white-key index
   function isBlack(m) { var p = ((m % 12) + 12) % 12; return p === 1 || p === 3 || p === 6 || p === 8 || p === 10; }
-  function spanCost(f, g, d) {
-    var sp = SPAN[f + '-' + g], mn = sp[0], mc = sp[1], mr = sp[2];
-    if (d < mn) return (mn - d) * 1.2;
-    if (d <= mc) return 0;
-    if (d <= mr) return (d - mc) * 1.6;
-    return null;
-  }
-  var OFF = [0, 0, 2, 4, 5, 7]; // where each finger naturally sits over a five-finger position (C D E F G)
-  function layout(lo, hi, ad) { return 0.9 * Math.max(0, Math.abs(ad - (OFF[hi] - OFF[lo])) - 1); }
-  function noteCost(f, m) {
-    var c = f === 4 ? 0.35 : f === 5 ? 0.25 : 0;
-    if (isBlack(m)) { if (f === 1) c += 2.2; else if (f === 5) c += 1.5; }
+  // the table row for two fingers, and the interval turned to run from the lower finger to the higher one
+  function row(fa, fb, d) { return fa < fb ? { t: PT[fa + '-' + fb], x: d } : { t: PT[fb + '-' + fa], x: -d }; }
+  // rules 1-3 (stretch, small span, large span) for two different fingers; null when the hand cannot do it at all
+  function span(fa, fb, d, together) {
+    var r = row(fa, fb, d), t = r.t, x = r.x, th = fa === 1 || fb === 1, c = 0, mc = t[1], mp = t[0];
+    if (th && x < 0) { mc -= FW.thumbReach; mp -= FW.thumbReach; } // the thumb passes under more easily than the table says
+    if (x < mp || x > t[5]) return null;
+    if (x > t[4]) c += 2 * (x - t[4]); else if (x < mc) c += 2 * (mc - x); // stretch
+    if (x < t[2]) c += (th ? (x < 0 ? FW.cross : 1) : 2) * (t[2] - x); // small span
+    else if (x > t[3]) c += (th ? 1 : 2) * (x - t[3]) * (together ? FW.chordWide : 1); // large span
     return c;
   }
-  // fa/fb fingers; pa/pb positions (mirrored for the left hand so that a higher finger always means "further along")
-  // gap: time between the two notes in sixteenths. Quick notes must flow from finger to finger;
-  // only with time to spare may the hand jump, or one finger move to another key.
-  function pairCost(fa, fb, pa, pb, gap) {
-    if (gap == null) gap = 4;
-    var d = pb - pa, ad = Math.abs(d), quick = gap <= 1 ? 3 : gap <= 2 ? 2 : gap <= 4 ? 1 : 0;
-    var leap = [4, 7, 11, 16][quick] + 0.2 * ad;
-    if (d === 0) return fa === fb ? 0 : 2.2;
-    if (fa === fb) return [ad <= 2 ? 6 : 3, ad <= 2 ? 9 : 7, 13, 18][quick] + 0.1 * ad;
-    if ((d > 0) === (fb > fa)) {
-      var lo = Math.min(fa, fb), hi = Math.max(fa, fb), sc = spanCost(lo, hi, ad);
-      return sc == null ? leap : Math.min(sc + layout(lo, hi, ad), leap);
+  // a jump of the whole hand: easy with time to spare, hard in quick notes (gap in sixteenths)
+  function leap(ad, gap) { var quick = gap <= 1 ? 3 : gap <= 2 ? 2 : gap <= 4 ? 1 : 0; return [3, 6, 10, 16][quick] + 0.15 * ad; }
+  // two notes one after the other: fingers fa, fb on keys ma, mb, positions pa, pb (mirrored for the left hand)
+  function step(fa, fb, ma, mb, pa, pb, gap, chords) {
+    var d = pb - pa, ad = Math.abs(d), c;
+    if (fa === fb) return d === 0 ? 0 : chords ? FW.chordMove * ad * (gap <= 2 ? 2 : 1) : leap(ad, gap) + (ad <= 2 ? 2 : 0); // the same finger on another key: the hand must move (chords move as a whole)
+    if (d === 0) return 1.5; // another finger on the same key
+    c = span(fa, fb, d, false);
+    if (c == null) return leap(ad, gap) + 1;
+    var bA = isBlack(ma), bB = isBlack(mb);
+    // rules 10 and 11: thumb or little finger on a black key next to a white one
+    if (fa === 1 && bA && !bB) c += 2; if (fb === 1 && bB && !bA) c += 2;
+    if (fa === 5 && bA && !bB) c += 2; if (fb === 5 && bB && !bA) c += 2;
+    // rule 8: 3 followed by 4; rule 9: 3 and 4 together with 3 on white and 4 on black
+    if (fa === 3 && fb === 4) c += 1;
+    // a hand in position puts one finger on each white key: C D E F G under 1 2 3 4 5
+    var wd = Math.abs(wk(mb) - wk(ma)), fd = Math.abs(fb - fa);
+    if (row(fa, fb, d).x > 0 && wd <= 6) c += FW.layout * Math.max(0, Math.abs(wd - fd) - (wd >= 2 && fd >= 1 ? 0.5 : 0));
+    if ((fa === 3 && fb === 4 && !bA && bB) || (fa === 4 && fb === 3 && bA && !bB)) c += 1;
+    // rule 12: thumb passing (a finger crosses the thumb or the thumb passes under)
+    if ((fa === 1 || fb === 1) && row(fa, fb, d).x < 0) {
+      var upF = d > 0 ? fb : fa, upB = d > 0 ? bB : bA, loB = d > 0 ? bA : bB;
+      c += FW.crossBase; if (upB === loB) c += FW.crossPass; else if (upF === 1 && upB && !loB) c += 3;
     }
-    if (d > 0 && fb === 1) { // thumb under
-      var c1 = 3.0 + (fa === 3 ? 0 : fa === 4 ? 0.6 : (fa === 2 ? 2.5 : 3.5)) + Math.max(0, ad - 2) * 2.5;
-      return ad > 4 ? Math.min(c1, leap + 1) : c1;
+    return Math.min(c, leap(ad, gap) + 1);
+  }
+  // rules 4 and 5 (and 7), over three single notes in a row
+  function three(f1, f2, f3, p1, p2, p3) {
+    var c = 0, s = [f1, f2, f3].sort().join('');
+    if (s === '345') c += 1;
+    if (f1 === f3) return c + (p1 === p3 ? 0 : 1 + Math.abs(p3 - p1) * FW.same3);
+    var r = row(f1, f3, p3 - p1), t = r.t, x = r.x;
+    if (x > t[4] || x < t[1]) {
+      var mid = (p2 - p1) * (p3 - p2) > 0;
+      c += FW.pos * (f2 === 1 && mid && (x > t[5] || x < t[0]) ? 2 : 1); // position change: full or half
+      c += FW.possize * (x > t[4] ? x - t[4] : t[1] - x); // position change size
     }
-    if (d < 0 && fa === 1) { // finger crosses over the thumb
-      var c2 = 3.0 + (fb === 3 ? 0 : fb === 4 ? 0.6 : (fb === 2 ? 2.5 : 3.5)) + Math.max(0, ad - 2) * 2.5;
-      return ad > 4 ? Math.min(c2, leap + 1) : c2;
-    }
-    return ad >= 6 ? Math.min(30 + ad, leap + 2) : 30 + ad;
+    return c;
   }
   var COMBOS = {};
   (function () {
@@ -251,48 +276,57 @@
       }
       return { all: ms, use: use, start: e.start };
     });
+    // each event: every way to put fingers on its keys (lowest key, lowest finger), with the points for the chord itself
     var cands = ev.map(function (e) {
       var k = e.use.length, list = [];
       COMBOS[k].forEach(function (fs) {
-        var c = 0, x, y;
-        for (x = 0; x < k; x++) { c += noteCost(fs[x], e.use[x].m) + 0.05 * fs[x]; }
-        for (x = 0; x < k; x++) for (y = x + 1; y < k; y++) {
-          var sc = spanCost(fs[x], fs[y], e.use[y].p - e.use[x].p);
-          c += sc == null ? 20 + (e.use[y].p - e.use[x].p) : sc + layout(fs[x], fs[y], e.use[y].p - e.use[x].p);
-        }
+        var c = 0, x;
+        for (x = 0; x < k; x++) { if (fs[x] === 4) c += FW.weak; /* rule 6, weak finger (Jacobs: only the fourth) */ if (isBlack(e.use[x].m) && fs[x] === 1) c += FW.thumbBlack; /* rule 10: thumb on a black key */ if (k > 1 && isBlack(e.use[x].m) && fs[x] === 5) c += 1; }
+        for (x = 0; x + 1 < k; x++) { var s = span(fs[x], fs[x + 1], e.use[x + 1].p - e.use[x].p, true); c += s == null ? 40 + (e.use[x + 1].p - e.use[x].p) : 2 * s; }
+        if (k > 2) { var w = span(fs[0], fs[k - 1], e.use[k - 1].p - e.use[0].p, true); c += w == null ? 40 : w; }
         list.push({ fs: fs, c: c });
       });
       return list;
     });
+    // moving from one event to the next: every new key is reached from the nearest key before it
     function trans(EA, ca, EB, cb) {
-      var A = EA.use, B = EB.use, gap = EB.start - EA.start, best = 1e9, x, y, held = 0;
-      for (x = 0; x < A.length; x++) for (y = 0; y < B.length; y++) {
-        var v = pairCost(ca.fs[x], cb.fs[y], A[x].p, B[y].p, gap);
-        if (v < best) best = v;
-        // a finger still holding its key cannot also play the next one
-        if (ca.fs[x] === cb.fs[y] && A[x].m !== B[y].m && A[x].end > EB.start + 1) held += 16;
-        // nor can the fingers cross while a key is held: keep their order
-        else if (A[x].end > EB.start + 1 && A[x].m !== B[y].m && (B[y].p - A[x].p) * (cb.fs[y] - ca.fs[x]) < 0) held += 6;
-      }
-      var ma = 0, mb = 0; A.forEach(function (o) { ma += o.p; }); B.forEach(function (o) { mb += o.p; });
-      return best + held + Math.min(3, 0.12 * Math.abs(mb / B.length - ma / A.length));
-    }
-    var dp = [], back = [];
-    dp[0] = cands[0].map(function (c) { return c.c; }); back[0] = [];
-    for (i = 1; i < n; i++) {
-      dp[i] = []; back[i] = [];
-      for (j = 0; j < cands[i].length; j++) {
-        var bv = 1e18, bi = 0;
-        for (a = 0; a < cands[i - 1].length; a++) {
-          var v = dp[i - 1][a] + trans(ev[i - 1], cands[i - 1][a], ev[i], cands[i][j]);
-          if (v < bv) { bv = v; bi = a; }
+      var A = EA.use, B = EB.use, gap = EB.start - EA.start, sum = 0, held = 0, x, y;
+      for (y = 0; y < B.length; y++) {
+        var bx = 0; for (x = 1; x < A.length; x++) if (Math.abs(A[x].p - B[y].p) < Math.abs(A[bx].p - B[y].p)) bx = x;
+        sum += step(ca.fs[bx], cb.fs[y], A[bx].m, B[y].m, A[bx].p, B[y].p, gap, A.length > 1 && B.length > 1);
+        for (x = 0; x < A.length; x++) {
+          if (A[x].end <= EB.start + 1 || A[x].m === B[y].m) continue;
+          // a finger still holding its key cannot also play the next one, and the fingers cannot cross a held key
+          if (ca.fs[x] === cb.fs[y]) held += 16; else if ((B[y].p - A[x].p) * (cb.fs[y] - ca.fs[x]) < 0) held += 6;
         }
-        dp[i][j] = bv + cands[i][j].c; back[i][j] = bi;
+      }
+      return sum / B.length + held;
+    }
+    var single = ev.map(function (e) { return e.use.length === 1; });
+    // dynamic programming over pairs of neighbouring events, so the three-note rules can be counted
+    var T = [null], V = [], back = [];
+    for (i = 1; i < n; i++) { T[i] = cands[i - 1].map(function (ca) { return cands[i].map(function (cb) { return trans(ev[i - 1], ca, ev[i], cb); }); }); }
+    if (n === 1) { var b0 = 0; cands[0].forEach(function (c, k) { if (c.c < cands[0][b0].c) b0 = k; }); res[0] = new Array(evs[0].midis.length).fill(null); ev[0].use.forEach(function (o, x) { res[0][o.idx] = cands[0][b0].fs[x]; }); return res; }
+    V[1] = cands[0].map(function (ca, a) { return cands[1].map(function (cb, b) { return ca.c + T[1][a][b] + cb.c; }); }); back[1] = null;
+    for (i = 2; i < n; i++) {
+      V[i] = []; back[i] = [];
+      var tri = single[i - 2] && single[i - 1] && single[i] && ev[i].start - ev[i - 2].start <= 8;
+      for (b = 0; b < cands[i - 1].length; b++) {
+        V[i][b] = []; back[i][b] = [];
+        for (var c = 0; c < cands[i].length; c++) {
+          var bv = 1e18, bi = 0;
+          for (a = 0; a < cands[i - 2].length; a++) {
+            var v = V[i - 1][a][b];
+            if (tri) v += three(cands[i - 2][a].fs[0], cands[i - 1][b].fs[0], cands[i][c].fs[0], ev[i - 2].use[0].p, ev[i - 1].use[0].p, ev[i].use[0].p);
+            if (v < bv) { bv = v; bi = a; }
+          }
+          V[i][b][c] = bv + T[i][b][c] + cands[i][c].c; back[i][b][c] = bi;
+        }
       }
     }
-    var cur = 0, bv2 = 1e18, pick = new Array(n);
-    for (j = 0; j < dp[n - 1].length; j++) if (dp[n - 1][j] < bv2) { bv2 = dp[n - 1][j]; cur = j; }
-    for (i = n - 1; i >= 0; i--) { pick[i] = cur; if (i > 0) cur = back[i][cur]; }
+    var pick = new Array(n), best = 1e18;
+    for (b = 0; b < cands[n - 2].length; b++) for (j = 0; j < cands[n - 1].length; j++) if (V[n - 1][b][j] < best) { best = V[n - 1][b][j]; pick[n - 2] = b; pick[n - 1] = j; }
+    for (i = n - 1; i >= 2; i--) pick[i - 2] = back[i][pick[i - 1]][pick[i]];
     // repair: keys held over several notes. A finger that is still down cannot play, and the others cannot cross it.
     var held = [];
     function clash(i, c) {
@@ -407,6 +441,6 @@
     return out.join('\n');
   }
 
-  var api = { assignFingers: assignFingers, findBeats: findBeats, splitHands: splitHands, buildScore: buildScore, toText: toText, estimateKey: estimateKey, vexKey: vexKey, label: label, KEYNAME: KEYNAME };
+  var api = { FW: FW, assignFingers: assignFingers, findBeats: findBeats, splitHands: splitHands, buildScore: buildScore, toText: toText, estimateKey: estimateKey, vexKey: vexKey, label: label, KEYNAME: KEYNAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Score = api;
 })(typeof self !== 'undefined' ? self : this);
