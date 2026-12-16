@@ -1,0 +1,6 @@
+# songs and recordings stay private (copyright)
+*.mp3
+*.wav
+*.m4a
+*.mp4
+*.mid

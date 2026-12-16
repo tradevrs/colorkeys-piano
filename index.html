@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ColorKeys Piano</title>
+<meta name="theme-color" content="#131115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ColorKeys">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="claude:search" content="Open a piano recording and play it back as falling notes on a keyboard, with two-staff sheet music above that follows along. A trained piano model listens inside the browser. Big play and stop buttons, a note map to jump around, slower speeds, one hand at a time and line looping. Similar to Synthesia, a piano tutorial player or an audio to sheet music tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap">
+<style>
+/* ColorKeys Piano: dark lacquer, a white music sheet on the stand, a red felt strip, and one colour per finger. */
+:root{color-scheme:dark;--bg:#131115;--panel:#1b181e;--raise:#25212a;--line:#2f2a34;--ink:#f4f0f2;--mute:#9d95a0;--paper:#fff;--paperInk:#19161a;--felt:#a3162b;--r:#5cc1ff;--l:#ffce5a;
+--f1:#ff8080;--f2:#ffad5c;--f3:#ffde59;--f4:#7be0a0;--f5:#72bfff}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--f5);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{display:grid;grid-template-rows:auto minmax(210px,46fr) auto minmax(270px,54fr);min-height:100%;height:100vh;height:100dvh}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+header{display:flex;align-items:center;gap:10px 16px;padding:10px 18px;background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;flex:none;text-decoration:none;color:inherit}
+.brand svg{width:34px;height:34px;flex:none}
+.brand b{font-size:18px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}.brand b .c1{color:var(--f1)}.brand b .c5{color:var(--f5)}
+.song{flex:1;padding-left:16px;border-left:1px solid var(--line)}
+h1{font-size:17px;line-height:1.25;font-weight:700;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sub{font-size:13px;color:var(--mute);margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:999px;min-height:42px;padding:0 18px;font-weight:700;font-size:14px;white-space:nowrap;flex:none;transition:background .15s,border-color .15s}
+.btn:hover{border-color:#4a4350;background:var(--raise)}.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn.main:hover{background:#fff}.btn[aria-expanded=true]{background:var(--raise);border-color:#4a4350}
+#cleanBtn svg{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+#recBtn .dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff4d5e;margin-right:8px;vertical-align:-1px;box-shadow:0 0 0 3px rgba(255,77,94,.18)}
+@media(max-width:600px){#recBtn .dot{margin-right:0}}
+</style>
+<header>
+<div class="brand" aria-label="ColorKeys Piano"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#1f1b23"/><g transform="translate(7.5 5)"><rect x="0" y="10" width="4" height="9" rx="2" fill="#ff8080"/><rect x="5" y="6" width="4" height="13" rx="2" fill="#ffad5c"/><rect x="10" y="3" width="4" height="16" rx="2" fill="#ffde59"/><rect x="15" y="7" width="4" height="12" rx="2" fill="#7be0a0"/><rect x="20" y="11" width="4" height="8" rx="2" fill="#72bfff"/><rect x="-1" y="20.5" width="27" height="1.6" rx=".8" fill="#a3162b"/><rect x="0" y="23" width="4" height="7" rx="1" fill="#ff8080"/><rect x="5" y="23" width="4" height="7" rx="1" fill="#ffad5c"/><rect x="10" y="23" width="4" height="7" rx="1" fill="#ffde59"/><rect x="15" y="23" width="4" height="7" rx="1" fill="#7be0a0"/><rect x="20" y="23" width="4" height="7" rx="1" fill="#72bfff"/></g></svg><b><span class="c1">Color</span><span class="c5">Keys</span> Piano</b></div>
+<div class="song"><h1 id="title">Piano to Sheet Music</h1><p id="sub">Loading…</p></div>
+<button class="btn" id="recBtn" title="Record a video of the whole song, with studio-quality sound (R)"><i class="dot"></i><span class="w">Record video</span></button>
+<button class="btn" id="cleanBtn" title="Hide the buttons, for screen recording (C)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/></svg><span class="w">Clean view</span></button>
+<button class="btn" id="optBtn" aria-expanded="false" aria-controls="opts">Options</button>
+<button class="btn main" id="openBtn">Open<span class="w">&nbsp;a song</span></button>
+<input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden>
+</header>
+
+<style>
+#top{position:relative;background:var(--bg);overflow:hidden;padding:12px 14px 10px}
+#sheet{position:absolute;inset:12px 14px 10px;overflow:auto;padding:4px 14px;cursor:pointer;background:var(--paper);color:var(--paperInk);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 10px 30px rgba(0,0,0,.35);scrollbar-width:thin;scrollbar-color:#c9c3c9 transparent}
+#sheet svg{display:block}#sheet .sys{position:relative}
+#sheet:not(.fing) .onR,#sheet:not(.fing) .onR *{fill:#0a6fc2!important;stroke:#0a6fc2!important}#sheet:not(.fing) .onL,#sheet:not(.fing) .onL *{fill:#b87400!important;stroke:#b87400!important}
+#sheet text.onR,#sheet text.onL{stroke:none!important}
+/* colouring by finger: the colours always stay; the notes being played glow instead */
+#sheet.fing .onR,#sheet.fing .onL{filter:drop-shadow(0 0 2px #a3162b) drop-shadow(0 0 4px #a3162b)}
+#sheet.fing text.onR,#sheet.fing text.onL{font-weight:900}
+#ph{position:absolute;top:0;width:3px;margin-left:-1px;border-radius:2px;background:var(--felt);opacity:.75;pointer-events:none;display:none}
+#msg{position:absolute;inset:12px 14px 10px;display:grid;place-content:center;justify-items:center;text-align:center;gap:8px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#msg b{font-size:clamp(22px,4vw,30px);line-height:1.1;font-weight:800}#msg p{margin:0;color:var(--mute);max-width:46ch}
+#prog{width:min(360px,80vw);height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}#prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--f1),var(--f2),var(--f3),var(--f4),var(--f5));transition:width .3s}
+#app.over #top::after{content:"Drop the song here";position:absolute;inset:12px 14px 10px;border:2px dashed var(--f5);border-radius:14px;display:grid;place-content:center;font-size:26px;font-weight:800;background:var(--panel);z-index:6}
+#opts{position:absolute;top:12px;right:14px;z-index:5;width:min(440px,calc(100% - 28px));max-height:calc(100% - 22px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+#opts label,#opts .f{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--mute);align-content:start}
+#opts select,#opts input{min-height:42px;font-size:15px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px;width:100%}#opts input[type=range]{border:0;background:transparent;padding:0;accent-color:var(--f5)}#opts option{color:var(--ink);background:var(--panel)}
+#opts .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}#opts .btn{padding:0 8px;color:var(--ink)}
+</style>
+<section id="top" aria-label="Sheet music">
+<div id="sheet"><div id="ph"></div></div>
+<div id="msg"><b id="msgT">Getting ready…</b><p id="msgP"></p><div id="prog" hidden><i></i></div><button class="btn main" id="again" hidden>Try again</button></div>
+<div id="opts" hidden>
+<div class="prac"><b>Practice</b>
+<label class="pl">Arrangement<select id="lvl"><option value="two">2 hands (playable)</option><option value="medium">Medium</option><option value="easy">Easy</option><option value="full">Full recording, every note</option></select></label>
+<label class="sw"><input type="checkbox" id="lWait"><span><b>Wait mode</b> The music waits until you play the right keys (W)</span></label>
+<div class="sw sub" id="lMicRow" hidden><label><input type="checkbox" id="lMic"><span><b>Listen with the microphone</b> For an acoustic piano. <i id="lMidi"></i></span></label></div>
+<label class="sw"><input type="checkbox" id="lRamp"><span><b>Speed up loops</b> Starts at 60%, a bit faster after each clean pass</span></label>
+<label class="sw"><input type="checkbox" id="lParts"><span><b>Song parts</b> The song in parts under the timeline, with your score</span></label>
+<label class="sw"><input type="checkbox" id="lCount"><span><b>Count-in</b> One bar of clicks before playing</span></label>
+<label class="sw"><input type="checkbox" id="lMetro"><span><b>Metronome</b> A click on every beat</span></label>
+<label class="sw"><input type="checkbox" id="lNext"><span><b>Next notes</b> Dots on the keys you play next</span></label>
+</div>
+<label>Piano sound<select id="room"><option value="hall">Concert hall</option><option value="studio">Studio</option><option value="dry">Dry</option></select></label>
+<label>Note colors<select id="colors"><option value="fingers">One per finger</option><option value="hands">One per hand</option></select></label>
+<label>Note names<select id="names"><option value="letters">C D E</option><option value="solfege">Do Re Mi</option><option value="off">Off</option></select></label>
+<label>Key<select id="key"><option value="auto">Automatic</option><option value="0">C major / A minor</option><option value="1">G major / E minor</option><option value="2">D major / B minor</option><option value="3">A major / F♯ minor</option><option value="4">E major / C♯ minor</option><option value="5">B major / G♯ minor</option><option value="-1">F major / D minor</option><option value="-2">B♭ major / G minor</option><option value="-3">E♭ major / C minor</option><option value="-4">A♭ major / F minor</option><option value="-5">D♭ major / B♭ minor</option></select></label>
+<label>Beats in a bar<select id="ts"><option value="0">Automatic</option><option value="4">4</option><option value="3">3</option><option value="2">2</option></select></label>
+<label>Shortest note<select id="grid"><option value="16">Sixteenth</option><option value="8">Eighth</option></select></label>
+<div class="f">Written tempo<div class="pair"><button class="btn" id="half">Half</button><button class="btn" id="dbl">Double</button></div></div>
+<div class="f">Move the bar lines<div class="pair"><button class="btn" id="shL" aria-label="Bar lines one beat earlier">← Beat</button><button class="btn" id="shR" aria-label="Bar lines one beat later">Beat →</button></div></div>
+<label>Falling speed<input type="range" id="fall" min="0.5" max="2.2" step="0.1" value="1"></label>
+<label>Volume<input type="range" id="vol" min="0" max="1" step="0.05" value="0.9"></label>
+<div class="f" style="grid-column:1/-1"><button class="btn" id="save">Save the sheet (SVG)</button></div>
+</div>
+</section>
+
+<style>
+#bar{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 18px}
+#play{width:58px;height:58px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);display:grid;place-content:center;flex:none;transition:transform .12s,background .15s;box-shadow:0 4px 16px rgba(0,0,0,.4)}#play:hover{transform:scale(1.05);background:#fff}
+#stop{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--raise);display:grid;place-content:center;flex:none}#stop:hover{border-color:#4a4350}
+#play svg{width:26px;height:26px}#stop svg{width:15px;height:15px}
+#play:disabled,#stop:disabled{opacity:.4;cursor:default;transform:none}
+.map{flex:1 1 220px;display:grid;gap:3px}#map{display:block;width:100%;height:40px;border-radius:10px;background:var(--bg);border:1px solid var(--line);cursor:pointer;touch-action:none}
+.time{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border-radius:999px;background:var(--bg);border:1px solid var(--line);padding:3px;flex:none}
+.seg button{border:0;background:transparent;min-height:38px;padding:0 14px;border-radius:999px;font-weight:700;font-size:14px;color:var(--mute);display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.seg button:hover{color:var(--ink)}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.seg button:disabled{opacity:.35;cursor:default}
+.seg i{width:10px;height:10px;border-radius:50%}.seg output{min-width:48px;display:grid;place-content:center;font-weight:800;font-size:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:1180px){.ctl{order:9;flex:1 0 100%}}
+@media(max-width:600px){.w{display:none}.brand b,.song{display:none}header{padding:8px 12px}header::after{content:"";flex:1}#app{grid-template-rows:auto minmax(200px,42fr) auto minmax(260px,58fr)}.btn{padding:0 14px}#bar{padding:8px 12px}#play{width:52px;height:52px}#stop{width:42px;height:42px}.map{flex-basis:130px}.ctl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#top{padding:8px}#sheet,#msg{inset:8px}}
+/* clean view: only the brand, the title, the sheet and the falling notes, for screen recordings */
+#app.clean #bar,#app.clean #optBtn,#app.clean #openBtn,#app.clean #cleanBtn,#app.clean #recBtn,#app.clean #opts{display:none!important}
+#app.rec,#app.rec *{cursor:none!important}
+#recGo{position:fixed;inset:0;z-index:30;display:grid;place-content:center;background:rgba(10,9,12,.72);backdrop-filter:blur(6px)}
+#recGo[hidden]{display:none}
+#recGo .card{width:min(460px,90vw);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 26px;display:grid;gap:12px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+#recGo b{font-size:22px;font-weight:800}#recGo p{margin:0;color:var(--mute);font-size:15px;line-height:1.45}
+#recGo .row{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}
+#app.clean{grid-template-rows:auto minmax(210px,44fr) minmax(270px,56fr)}
+#app.clean header{justify-content:center}#app.clean .song{flex:0 1 auto}
+.prac{grid-column:1/-1;display:grid;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:2px}
+.prac>b{font-size:13px;color:var(--ink);letter-spacing:.04em;text-transform:uppercase}
+#opts .sw{display:block;font-weight:400}#opts .sw label{display:block}
+#opts .sw input{width:18px;height:18px;min-height:0;margin:2px 10px 0 0;float:left;accent-color:var(--f4);padding:0}
+#opts .sw span{display:block;overflow:hidden;font-size:13px;line-height:1.35;color:var(--mute)}#opts .sw span b{display:block;color:var(--ink);font-size:14px;font-weight:700}
+#opts .sw.sub{margin-left:28px}#opts .sw i{font-style:normal;opacity:.8}
+#parts{position:relative;height:20px}
+#parts .part{position:absolute;top:0;height:18px;border:0;border-radius:5px;padding:0 4px;font-size:11px;font-weight:800;color:#131115;overflow:hidden;white-space:nowrap;text-overflow:clip;opacity:.55;cursor:pointer;margin-left:1px}
+#parts .part:hover,#parts .part.on{opacity:1}#parts .part.ok{box-shadow:inset 0 0 0 2px #fff}
+#parts .p1{background:var(--f1)}#parts .p2{background:var(--f2)}#parts .p3{background:var(--f3)}#parts .p4{background:var(--f4)}#parts .p5{background:var(--f5)}
+#hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(27,24,30,.92);border:1px solid var(--line);color:var(--ink);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;z-index:20;transition:opacity .5s;pointer-events:none}
+#hint.gone{opacity:0}
+/* phones: controls wrap instead of hiding off-screen, room for the notch and the home bar, no double-tap zoom */
+button,canvas,#map,.seg{touch-action:manipulation}
+canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+header{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+#app{padding-bottom:env(safe-area-inset-bottom)}
+@media(max-width:600px){
+ .ctl{flex-wrap:wrap;overflow:visible;gap:6px;justify-content:center}
+ .seg{padding:2px}.seg button{min-height:34px;padding:0 10px;font-size:13px;gap:5px}.seg output{min-width:34px;font-size:13px}
+ #app{grid-template-rows:auto minmax(170px,38fr) auto minmax(240px,62fr)}
+ #opts{max-height:calc(100dvh - 80px);overflow:auto}
+}
+@media(max-width:360px){.seg button{padding:0 8px}}
+/* phone on its side: the falling notes get most of the screen */
+@media(orientation:landscape) and (max-height:520px){
+ #app{grid-template-rows:auto minmax(90px,36fr) auto minmax(150px,64fr)}
+ header{padding-top:4px;padding-bottom:4px}header .btn{min-height:34px;height:34px}.w,.song small,#sub{display:none}
+ #parts,.time{display:none}.map{flex-basis:160px}
+ .ctl{order:0;flex:0 1 auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ #bar{padding:4px 12px}#play{width:44px;height:44px}#stop{width:36px;height:36px}.seg button{min-height:30px}
+}
+</style>
+<section id="bar" aria-label="Player">
+<button id="play" aria-label="Play" disabled></button>
+<button id="stop" aria-label="Stop and go back to the start" disabled><svg viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="currentColor"/></svg></button>
+<div class="map"><div id="parts" hidden></div><canvas id="map" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas><div class="time"><span id="now">0:00</span><span id="where"></span><span id="len">0:00</span></div></div>
+<div class="ctl">
+<div class="seg" role="group" aria-label="Sound"><button data-src="rec" aria-pressed="true">Recording</button><button data-src="piano" aria-pressed="false">Piano</button></div>
+<div class="seg" role="group" aria-label="Hands"><button data-hand="both" aria-pressed="true">Both</button><button data-hand="L" aria-pressed="false"><i style="background:#ffce5a"></i>Left</button><button data-hand="R" aria-pressed="false"><i style="background:#5cc1ff"></i>Right</button></div>
+<div class="seg" role="group" aria-label="Speed"><button id="slow" aria-label="Slower">−</button><output id="spd">1×</output><button id="fast" aria-label="Faster">+</button></div>
+<div class="seg"><button id="loop" aria-pressed="false">Loop line</button></div>
+<div class="seg" role="group" aria-label="Practice"><button id="waitBtn" aria-pressed="false" title="Wait mode: the music waits until you play the right keys (W)">Wait</button><button id="lvlBtn" title="Arrangement: 2 hands, Medium, Easy or Full">2 hands</button></div>
+</div>
+</section>
+
+<section id="stage" aria-label="Falling notes and piano" style="position:relative;background:var(--bg);overflow:hidden"><canvas id="roll" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab"></canvas></section>
+<div id="hint" hidden></div>
+<div id="recGo" hidden role="dialog" aria-modal="true" aria-labelledby="recT"><div class="card"><b id="recT">Ready to record</b><p>The app goes full screen, waits a moment, then plays the whole song from just before the first note. The recording stops by itself at the end and saves a video file.</p><p>Don't touch the mouse or keyboard while it records. Esc stops early.</p><div class="row"><button class="btn" id="recNo">Cancel</button><button class="btn main" id="recYes">Start recording</button></div></div></div>
+</div>
+
+<script src="vexflow.js"></script>
+<script src="score.js"></script>
+<script src="engine.js"></script>
+<script src="player.js"></script>
+<script src="app.js"></script>
+<script src="learn.js"></script>
+</body>
+</html>
