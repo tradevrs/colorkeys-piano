@@ -189,6 +189,7 @@
   }
 
   function build() {
+    if (pinKey() !== pinsFor) { pinsFor = pinKey(); loadPins(); from = 0; }
     var k = $('key').value, full = S.full || S.notes, fixed = full === S.demo, lvl = window.Learn ? Learn.level() : 'full';
     var opt = function (hand) { return { bpm: S.bpm, grid: +$('grid').value, beats: +$('ts').value || null, shift: S.shift, fifths: k === 'auto' ? (fixed ? 0 : null) : +k, hand: hand }; };
     if (lvl !== 'full' && full.length) { // a simpler arrangement: hands come from the full one, then it is thinned out
@@ -312,24 +313,39 @@
   // ---- the whole song as a small map
   var mc = $('map'), mimg = null;
   function drawMap() { if (!mc.clientWidth) return; var f = fit(mc), r = range(), d = P.dur || 1; mimg = document.createElement('canvas'); mimg.width = mc.width; mimg.height = mc.height; var g = mimg.getContext('2d'); g.scale(mc.width / f.w, mc.height / f.h); S.notes.forEach(function (n) { g.fillStyle = fcol(n); g.fillRect(n.t0 / d * f.w, 4 + (1 - (n.midi - r[0]) / (r[1] - r[0])) * (f.h - 10), Math.max(1, (n.t1 - n.t0) / d * f.w), 2); }); dirty = true; }
-  function paintMap(t) { var f = fit(mc), g = f.g, d = P.dur || 1; g.clearRect(0, 0, f.w, f.h); if (P.loop) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(P.loop[0] / d * f.w, 0, (P.loop[1] - P.loop[0]) / d * f.w, f.h); } if (mimg) g.drawImage(mimg, 0, 0, f.w, f.h); g.fillStyle = '#fff'; g.fillRect(Math.max(0, Math.min(f.w - 3, t / d * f.w - 1.5)), 0, 3, f.h); }
-  function mapSeek(e) { var b = mc.getBoundingClientRect(); P.seek((e.clientX - b.left) / b.width * P.dur); }
-  mc.addEventListener('pointerdown', function (e) { mc.setPointerCapture(e.pointerId); mapSeek(e); }); mc.addEventListener('pointermove', function (e) { if (e.buttons) mapSeek(e); });
+  function paintMap(t) { var f = fit(mc), g = f.g, d = P.dur || 1; g.clearRect(0, 0, f.w, f.h); if (P.loop) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(P.loop[0] / d * f.w, 0, (P.loop[1] - P.loop[0]) / d * f.w, f.h); } if (mimg) g.drawImage(mimg, 0, 0, f.w, f.h); g.fillStyle = '#ffce5a'; pins.forEach(function (p) { var x = p / d * f.w; g.beginPath(); g.moveTo(x - 5, 0); g.lineTo(x + 5, 0); g.lineTo(x, 7); g.fill(); g.fillRect(x - 0.5, 0, 1, f.h); }); g.fillStyle = '#fff'; g.fillRect(Math.max(0, Math.min(f.w - 3, t / d * f.w - 1.5)), 0, 3, f.h); }
+  function mapSeek(e, snap) { var b = mc.getBoundingClientRect(), t = (e.clientX - b.left) / b.width * P.dur, near = null; if (snap) pins.forEach(function (p) { if (Math.abs(p - t) / P.dur * b.width < 14 && (near == null || Math.abs(p - t) < Math.abs(near - t))) near = p; }); P.seek(near != null ? near : t); }
+  mc.addEventListener('pointerdown', function (e) { mc.setPointerCapture(e.pointerId); mapSeek(e, true); }); mc.addEventListener('pointermove', function (e) { if (e.buttons) mapSeek(e); });
 
   // ================= controls =================
   var ICON = { play: '<svg viewBox="0 0 30 30"><path d="M8 4.5v21a1.5 1.5 0 0 0 2.300 1.250l16-10.500a1.500 1.500 0 0 0 0-2.500l-16-10.500A1.500 1.500 0 0 0 8 4.500z" fill="currentColor"/></svg>', pause: '<svg viewBox="0 0 30 30"><rect x="6" y="4" width="6.500" height="22" rx="1.500" fill="currentColor"/><rect x="17.500" y="4" width="6.500" height="22" rx="1.500" fill="currentColor"/></svg>' };
   function ready(v) { $('play').disabled = $('stop').disabled = !v; if (!v) { $('where').textContent = ''; } }
   function mmss(t) { t = Math.max(0, t); return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
-  function toggle() { if ($('play').disabled || rec) return; if (P.playing) { P.pause(); return; } if (window.Learn && Learn.beforePlay()) return; P.play(); }
+  function toggle() { if ($('play').disabled || rec) return; if (P.playing) { P.pause(); return; } from = P.pos >= P.dur - 0.05 ? 0 : P.pos; if (window.Learn && Learn.beforePlay()) return; P.play(); }
   function press(sel, v, key) { document.querySelectorAll(sel).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset[key] === v)); }); }
   function setSrc() { press('[data-src]', P.src, 'src'); document.querySelector('[data-src=rec]').disabled = !P.buf; }
   P.onstate = function (s) { if (rec && rec.on && !P.playing && s === 'pause') { rec.on = false; P.pos = P.dur; setTimeout(recStop, 2500); } /* stay on the last bar while the final chord rings */ $('play').innerHTML = P.playing || s === 'wait' ? ICON.pause : ICON.play; $('play').setAttribute('aria-label', P.playing ? 'Pause' : 'Play'); $('loop').setAttribute('aria-pressed', String(!!P.loop)); dirty = true; }; P.onstate('');
   $('play').onclick = toggle; $('stop').onclick = function () { P.stop(); };
-  document.querySelectorAll('[data-src]').forEach(function (b) { b.onclick = function () { P.change(function () { P.src = b.dataset.src; if (P.src === 'rec') { P.hand = 'both'; press('[data-hand]', 'both', 'hand'); } }); setSrc(); dirty = true; }; });
+  document.querySelectorAll('[data-src]').forEach(function (b) { b.onclick = function () { P.change(function () { P.src = b.dataset.src; if (P.src === 'rec') { P.hand = 'both'; press('[data-hand]', 'both', 'hand'); if (P.speed < 0.25) { P.speed = 0.25; spdText(); } } }); setSrc(); dirty = true; }; });
   document.querySelectorAll('[data-hand]').forEach(function (b) { b.onclick = function () { P.change(function () { P.hand = b.dataset.hand; if (P.hand !== 'both') P.src = 'piano'; }); press('[data-hand]', P.hand, 'hand'); setSrc(); dirty = true; }; });
-  var SP = [0.25, 0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5]; function spdText() { $('spd').textContent = Math.round(P.speed * 100) / 100 + '×'; } function speed(d) { var at = SP.indexOf(P.speed), i; if (at < 0) { at = 0; while (at < SP.length - 1 && SP[at] < P.speed) at++; if (d > 0 && SP[at] > P.speed) at--; } i = Math.max(0, Math.min(SP.length - 1, at + d)); if (SP[i] === P.speed) return; P.change(function () { P.speed = SP[i]; }); spdText(); }
+  var SP = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5]; function spdText() { $('spd').textContent = Math.round(P.speed * 100) / 100 + '×'; } function speed(d) { var at = SP.indexOf(P.speed), i; if (at < 0) { at = 0; while (at < SP.length - 1 && SP[at] < P.speed) at++; if (d > 0 && SP[at] > P.speed) at--; } i = Math.max(0, Math.min(SP.length - 1, at + d)); if (SP[i] === P.speed) return; P.change(function () { P.speed = SP[i]; if (P.speed < 0.25 && P.src === 'rec') { P.src = 'piano'; hint('Below 0.25× the app plays the notes on its own piano, so every note stays clear'); } }); setSrc(); spdText(); }
   $('slow').onclick = function () { speed(-1); }; $('fast').onclick = function () { speed(1); };
   $('loop').onclick = function () { if (P.loop) P.loop = null; else if (S.sys.length) { var s = S.sys[sysAt(Math.max(0, S.score.unitAt(Math.max(0, P.time())) + 0.02))]; P.loop = [Math.max(0, S.score.timeAt(s.a) - 0.03), Math.min(P.dur, S.score.timeAt(s.b) - 0.03)]; } P.onstate('loop'); };
+  // ================= getting back to a spot =================
+  // one bar back or forward, back to where you last pressed play, and flags you set yourself (kept per song)
+  var from = 0, pins = [], pinsFor = '';
+  function pinKey() { return 'ck-pins:' + S.name; }
+  function loadPins() { try { pins = JSON.parse(localStorage.getItem(pinKey()) || '[]'); } catch (e) { pins = []; } dirty = true; }
+  function savePins() { try { localStorage.setItem(pinKey(), JSON.stringify(pins)); } catch (e) {} dirty = true; }
+  function barNo(t) { return S.score ? Math.min(S.score.measures.length, Math.floor(S.score.unitAt(t + 0.05) / S.score.barUnits) + 1) : 0; }
+  function barStart(n) { return S.score.timeAt(Math.max(0, n - 1) * S.score.barUnits); }
+  function step(d) { var t = Math.max(0, P.time()); if (S.score) { var bu = S.score.barUnits, b = Math.floor(S.score.unitAt(t + 0.05) / bu); if (d > 0 || t - S.score.timeAt(b * bu) < 0.4) b += d; /* back: first to the start of this bar */ P.seek(S.score.timeAt(Math.max(0, b) * bu)); } else P.seek(t + d * 5); if (!P.playing) from = P.pos; }
+  function again() { P.seek(from); hint(S.score ? 'Back to bar ' + barNo(from) : 'Back to ' + mmss(from)); }
+  function pin() { if (!S.name) return; var t = Math.max(0, P.time()), bt = S.score ? barStart(barNo(t)) : t, gap = S.score ? (barStart(barNo(t) + 1) - bt) / 2 : 1, i = pins.findIndex(function (p) { return Math.abs(p - bt) < gap; });
+    if (i >= 0) { pins.splice(i, 1); hint('Flag removed'); } else { pins.push(bt); pins.sort(function (a, b) { return a - b; }); hint((S.score ? 'Flag at bar ' + barNo(bt) : 'Flag set') + '. Tap it on the map, or press , and . to jump between flags'); } savePins(); }
+  function toPin(d) { if (!pins.length) { hint('No flags yet: press ⚑ at a spot you want to come back to'); return; } var t = Math.max(0, P.time()), p = d < 0 ? pins.filter(function (p) { return p < t - 0.6; }).pop() : pins.filter(function (p) { return p > t + 0.05; })[0]; if (p == null) p = d < 0 ? pins[pins.length - 1] : pins[0]; P.seek(p); if (!P.playing) from = P.pos; }
+  function goBar() { if (!S.score) return; var n = parseInt(prompt('Go to bar (1 to ' + S.score.measures.length + ')', barNo(Math.max(0, P.time()))), 10); if (n > 0) { P.seek(barStart(Math.min(n, S.score.measures.length))); if (!P.playing) from = P.pos; } }
+  $('barBack').onclick = function () { step(-1); }; $('barFwd').onclick = function () { step(1); }; $('again').onclick = again; $('pin').onclick = pin; $('where').onclick = goBar;
   function closeOpts() { $('opts').hidden = true; $('optBtn').setAttribute('aria-expanded', 'false'); }
   $('optBtn').onclick = function () { var h = $('opts').hidden; $('opts').hidden = !h; this.setAttribute('aria-expanded', String(h)); };
   ['key', 'ts', 'grid'].forEach(function (i) { $(i).onchange = function () { if (S.score) build(); }; }); $('names').onchange = function () { drawSheet(); dirty = true; }; $('colors').onchange = function () { $('sheet').classList.toggle('fing', byFinger()); drawSheet(); drawMap(); dirty = true; };
@@ -400,7 +416,9 @@
     if (/SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return; var k = e.key;
     if (rec) { if (k === 'Escape') { e.preventDefault(); if (rec.mr) recStop(); else recDone(); } else if (rec.mr) e.preventDefault(); return; }
     if (k === ' ') { if (e.target.tagName === 'BUTTON' && e.target.id !== 'play') return; e.preventDefault(); if (!e.repeat) toggle(); }
-    else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); var d = k === 'ArrowLeft' ? -1 : 1, t = Math.max(0, P.time()); if (S.score) { var bu = S.score.barUnits, b = Math.floor(S.score.unitAt(t + 0.05) / bu) + d; P.seek(S.score.timeAt(Math.max(0, b) * bu)); } else P.seek(t + d * 5); }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); step(k === 'ArrowLeft' ? -1 : 1); }
+    else if (k === 'Backspace' || k === 'a' || k === 'A') { e.preventDefault(); again(); } else if (k === 'm' || k === 'M') pin(); else if (k === ',' || k === '.') toPin(k === ',' ? -1 : 1); else if (k === 'g' || k === 'G') goBar();
+    else if (k === '-' || k === '_') speed(-1); else if (k === '=' || k === '+') speed(1);
     else if (k === 'Home') P.stop(); else if (k === 'Escape') { closeOpts(); if (app.classList.contains('clean')) clean(false); }
     else if (k === 'c' || k === 'C') clean(!app.classList.contains('clean'));
     else if (k === 'r' || k === 'R') recAsk();

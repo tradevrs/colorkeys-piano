@@ -165,11 +165,12 @@ header{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(s
 <section id="bar" aria-label="Player">
 <button id="play" aria-label="Play" disabled></button>
 <button id="stop" aria-label="Stop and go back to the start" disabled><svg viewBox="0 0 20 20"><rect x="2" y="2" width="16" height="16" rx="2.5" fill="currentColor"/></svg></button>
-<div class="map"><div id="parts" hidden></div><canvas id="map" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas><div class="time"><span id="now">0:00</span><span id="where"></span><span id="len">0:00</span></div></div>
+<div class="map"><div id="parts" hidden></div><canvas id="map" role="slider" tabindex="0" aria-label="Position in the song" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas><div class="time"><span id="now">0:00</span><span id="where" role="button" tabindex="0" title="Go to a bar (G)" style="cursor:pointer"></span><span id="len">0:00</span></div></div>
 <div class="ctl">
 <div class="seg" role="group" aria-label="Sound"><button data-src="rec" aria-pressed="true">Recording</button><button data-src="piano" aria-pressed="false">Piano</button></div>
 <div class="seg" role="group" aria-label="Hands"><button data-hand="both" aria-pressed="true">Both</button><button data-hand="L" aria-pressed="false"><i style="background:#ffce5a"></i>Left</button><button data-hand="R" aria-pressed="false"><i style="background:#5cc1ff"></i>Right</button></div>
 <div class="seg" role="group" aria-label="Speed"><button id="slow" aria-label="Slower">−</button><output id="spd">1×</output><button id="fast" aria-label="Faster">+</button></div>
+<div class="seg" role="group" aria-label="Go to"><button id="barBack" aria-label="One bar back" title="One bar back (←)">‹</button><button id="again" aria-label="Back to where you pressed play" title="Back to where you last pressed play (Backspace)">↺</button><button id="barFwd" aria-label="One bar forward" title="One bar forward (→)">›</button><button id="pin" aria-label="Flag this spot" title="Flag this bar so you can jump back to it: tap the flag on the map (M, then , and . to jump)">⚑</button></div>
 <div class="seg"><button id="loop" aria-pressed="false">Loop line</button></div>
 <div class="seg" role="group" aria-label="Practice"><button id="waitBtn" aria-pressed="false" title="Wait mode: the music waits until you play the right keys (W)">Wait<span id="ear" hidden aria-hidden="true"></span></button><button id="lvlBtn" title="Arrangement: 2 hands, Medium, Easy or Full">2 hands</button></div>
 </div>
