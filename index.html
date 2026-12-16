@@ -158,6 +158,9 @@ header{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(s
  .ctl{order:0;flex:0 1 auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
  #bar{padding:4px 12px}#play{width:44px;height:44px}#stop{width:36px;height:36px}.seg button{min-height:30px}
 }
+/* the listening dot on the Wait button: it grows with the sound the microphone hears */
+#ear{width:8px;height:8px;border-radius:50%;background:#7be0a0;opacity:.45;transform:scale(calc(.8 + var(--lv,0) * 1.2));transition:transform .06s}
+#ear.on{opacity:1;box-shadow:0 0 0 calc(var(--lv,0) * 6px) rgba(123,224,160,.35)}
 </style>
 <section id="bar" aria-label="Player">
 <button id="play" aria-label="Play" disabled></button>
@@ -168,7 +171,7 @@ header{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(s
 <div class="seg" role="group" aria-label="Hands"><button data-hand="both" aria-pressed="true">Both</button><button data-hand="L" aria-pressed="false"><i style="background:#ffce5a"></i>Left</button><button data-hand="R" aria-pressed="false"><i style="background:#5cc1ff"></i>Right</button></div>
 <div class="seg" role="group" aria-label="Speed"><button id="slow" aria-label="Slower">−</button><output id="spd">1×</output><button id="fast" aria-label="Faster">+</button></div>
 <div class="seg"><button id="loop" aria-pressed="false">Loop line</button></div>
-<div class="seg" role="group" aria-label="Practice"><button id="waitBtn" aria-pressed="false" title="Wait mode: the music waits until you play the right keys (W)">Wait</button><button id="lvlBtn" title="Arrangement: 2 hands, Medium, Easy or Full">2 hands</button></div>
+<div class="seg" role="group" aria-label="Practice"><button id="waitBtn" aria-pressed="false" title="Wait mode: the music waits until you play the right keys (W)">Wait<span id="ear" hidden aria-hidden="true"></span></button><button id="lvlBtn" title="Arrangement: 2 hands, Medium, Easy or Full">2 hands</button></div>
 </div>
 </section>
 

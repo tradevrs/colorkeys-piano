@@ -141,8 +141,8 @@
   // ---- MIDI keyboard
   var midi = null;
   function midiOn() {
-    if (midi || !navigator.requestMIDIAccess) return;
-    navigator.requestMIDIAccess().then(function (acc) {
+    if (midi || !navigator.requestMIDIAccess) return Promise.resolve();
+    return navigator.requestMIDIAccess().then(function (acc) {
       midi = acc; function hook() { acc.inputs.forEach(function (i) { i.onmidimessage = onMidi; }); syncUI(); }
       hook(); acc.onstatechange = hook;
     }, function () {});
@@ -155,28 +155,66 @@
   }
   function midiCount() { var n = 0; if (midi) midi.inputs.forEach(function () { n++; }); return n; }
 
-  // ---- microphone, for an acoustic piano: listens only while the music is waiting, so it never hears the app itself
+  // ---- microphone, for a real piano: listens only while the music is waiting, so it never hears the app itself
   var mic = null;
   async function micOn() {
     if (mic) return true;
     try {
       var P = A().P; P.stream(); if (P.ac.state !== 'running') await P.ac.resume();
       var st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      var an = P.ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0; P.ac.createMediaStreamSource(st).connect(an);
-      mic = { st: st, an: an, d: new Float32Array(an.frequencyBinCount), hits: {} }; return true;
-    } catch (e) { A().hint('The microphone is not available'); O.mic = false; store(); syncUI(); return false; }
+      var an = P.ac.createAnalyser(); an.fftSize = 8192; an.smoothingTimeConstant = 0; an.minDecibels = -140; an.maxDecibels = 0;
+      P.ac.createMediaStreamSource(st).connect(an);
+      mic = { st: st, an: an, d: new Float32Array(an.frequencyBinCount), hits: {}, base: null, lvl: 0 };
+      // checked 40 times a second, apart from the screen, so a slow phone or a busy page still hears every note
+      mic.timer = setInterval(function () { if (mic && O.wait && W.waiting) listen(W.waiting); }, 25);
+      syncUI(); return true;
+    } catch (e) { A().hint('The microphone is not available: allow it in the address bar to play along on a real piano'); O.mic = false; store(); syncUI(); return false; }
   }
-  function micOff() { if (mic) { mic.st.getTracks().forEach(function (t) { t.stop(); }); mic = null; } }
+  function micOff() { if (mic) { clearInterval(mic.timer); mic.st.getTracks().forEach(function (t) { t.stop(); }); mic = null; syncUI(); } }
+  // Is this key sounding? A piano note is a stack of tones at 1, 2, 3... times its pitch. Small speakers and phone
+  // microphones hardly pick up the lowest one, so every tone of the stack counts, measured against the room's noise.
+  function noteScore(d, bin, floor, m) {
+    var f = 440 * Math.pow(2, (m - 69) / 12), B = 0.00004 * Math.pow(2, (m - 21) / 18), good = 0, top = -200, low = -200;
+    for (var h = 1; h <= 8; h++) {
+      var fh = h * f * Math.sqrt(1 + B * h * h); if (fh > 6000) break; // piano strings sit a little sharp in the high tones
+      var w = Math.max(1, Math.round(fh * 0.025 / bin)), i0 = Math.round(fh / bin), pk = -200, j;
+      for (j = i0 - w; j <= i0 + w; j++) if (j > 0 && j < d.length && d[j] > pk) pk = d[j];
+      // a real tone stands out from what sits half a key away on both sides
+      var sw = Math.max(w + 1, Math.round(fh * 0.06 / bin)), side = -200;
+      for (j = i0 - sw - w; j <= i0 - sw + w; j++) if (j > 0 && d[j] > side) side = d[j];
+      for (j = i0 + sw - w; j <= i0 + sw + w; j++) if (j < d.length && d[j] > side) side = d[j];
+      var lift = pk - floor;
+      if (lift > 14 && pk - side > 4) good++;
+      if (h <= 3 && lift > top) top = lift;
+      if (h <= 2 && pk > low) low = pk;
+    }
+    return { good: good, top: top, lvl: low };
+  }
   function listen(g) {
-    if (!mic || now() - W.since < 300) return;
-    var d = mic.d, bin = A().P.ac.sampleRate / mic.an.fftSize; mic.an.getFloatFrequencyData(d);
-    function lv(f) { var i = Math.round(f / bin); return i < 1 || i >= d.length - 1 ? -200 : Math.max(d[i - 1], d[i], d[i + 1]); }
-    for (var m in g.m) {
-      if (g.got[m]) continue;
-      var f = 440 * Math.pow(2, (m - 69) / 12), on = Math.max(lv(f), lv(2 * f)), side = Math.max(lv(f * 0.944), lv(f * 1.059), lv(2 * f * 0.944), lv(2 * f * 1.059));
-      if (on > -64 && on - side > 8) { mic.hits[m] = (mic.hits[m] || 0) + 1; if (mic.hits[m] >= 3) { mic.hits = {}; L.press(+m, 'mic'); return; } } else mic.hits[m] = 0;
+    if (!mic) return;
+    var d = mic.d, P = A().P, bin = P.ac.sampleRate / mic.an.fftSize, guard = now() - W.since < 250; mic.an.getFloatFrequencyData(d);
+    // the room's noise: the middle value of the spectrum between 50 Hz and 5 kHz
+    var i0 = Math.round(50 / bin), i1 = Math.round(5000 / bin), s = Array.prototype.slice.call(d, i0, i1).sort(function (x, y) { return x - y; }), floor = s[s.length >> 1];
+    mic.lvl = Math.max(0, Math.min(1, (s[s.length - 1] - floor - 10) / 40));
+    if (!mic.base) mic.base = {};
+    var prev = W.groups && W.groups[W.idx - 1];
+    for (var k in g.m) {
+      var m = +k; if (g.got[m]) continue;
+      // the overtones of a key just played sound like the keys an octave (or a twelfth...) above it:
+      // for those, only what comes after the app has gone quiet counts
+      if (guard && prev && [12, 19, 24, 28, 31].some(function (x) { return prev.m[m - x]; })) continue;
+      var r = noteScore(d, bin, floor, m), b0 = mic.base[m];
+      // a piano string rings on for seconds: a key only counts when it is struck, so its sound has to jump up
+      // from the quietest it has been since the music stopped here (that also catches a key played a moment early)
+      if (b0 == null || r.lvl < b0) mic.base[m] = b0 = r.lvl;
+      if (guard) continue; // the app's own sound is still dying away
+      // a key really played is loud: tens of decibels above the room, where stray overtones are faint
+      var on = r.good >= (m >= 84 ? 1 : 2) && r.top > 24 && r.lvl - floor > 22 && r.lvl > b0 + 9;
+      if (on) { mic.hits[m] = (mic.hits[m] || 0) + 1; if (mic.hits[m] >= 2) { mic.hits = {}; L.press(m, 'mic'); return; } }
+      else mic.hits[m] = 0;
     }
   }
+  L.micLevel = function () { return mic ? mic.lvl : -1; };
 
   // ================= sections and scores =================
   var SEC = { list: [], cur: -1, best: {}, pass: { c: 0, w: 0 } };
@@ -278,7 +316,9 @@
   }
 
   // ================= each frame =================
+  var ear = null;
   L.frame = function () {
+    if (ear || (ear = document.getElementById('ear'))) { var lv = mic ? mic.lvl : -1; ear.hidden = !(O.wait && mic); if (mic) { ear.style.setProperty('--lv', W.waiting ? lv.toFixed(2) : '0'); ear.classList.toggle('on', !!W.waiting); } }
     var a = A(); if (!a || !a.S) return; var P = a.P, S = a.S, t = P.playing ? P.time() : P.pos;
     metroTick(t);
     // sections: which part are we in, and did we just finish one going forward
@@ -289,11 +329,11 @@
     var g = waitGroups();
     if (t < W.lastT - 0.05 || t > W.lastT + 0.6) resetFrom(g, t);
     W.lastT = t;
-    if (W.waiting) { listen(W.waiting); return; }
+    if (W.waiting) return; // the microphone is checked on its own timer
     if (!P.playing) return;
     while (W.idx < g.length && g[W.idx].done && g[W.idx].t <= t + 0.005) W.idx++;
     var n = g[W.idx];
-    if (n && t >= n.t - 0.005 && !n.done) { P.pause(); P.pos = n.t + 0.003; W.lastT = P.pos; W.waiting = n; W.since = now(); if (mic) mic.hits = {}; a.redraw(); }
+    if (n && t >= n.t - 0.005 && !n.done) { P.pause(); P.pos = n.t + 0.003; W.lastT = P.pos; W.waiting = n; W.since = now(); if (mic) { mic.hits = {}; mic.base = null; } a.redraw(); }
   };
 
   // ================= drawn on the keyboard =================
@@ -321,11 +361,22 @@
   };
 
   // ================= switches =================
+  // wait mode listens to a MIDI keyboard if there is one, otherwise to the piano in the room through the microphone
+  function startListening(quiet) {
+    var a = A();
+    return midiOn().then(function () {
+      if (!O.wait) return;
+      if (midiCount()) { if (!quiet) a.hint('Wait mode: play along on your MIDI keyboard'); return; }
+      if (!O.mic && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { O.mic = true; store(); }
+      if (O.mic) return micOn().then(function (ok) { if (ok && O.wait) a.hint('Wait mode: listening to your piano. Play the lit keys and the music goes on'); });
+      if (!quiet) a.hint('Wait mode: click the lit keys, or connect a MIDI keyboard');
+    });
+  }
   function set(k, v) {
     var a = A(); O[k] = v; store();
     if (k === 'wait') {
       W.groups = null; W.waiting = null;
-      if (v) { midiOn(); if (O.mic) micOn(); a.hint('Wait mode: the music stops at each note until you play it' + (midiCount() || O.mic ? '' : '. Plug in a MIDI keyboard, turn on the microphone, or click the keys on screen')); }
+      if (v) { a.hint('Wait mode: the music stops at each note until you play it'); startListening(); }
       else { micOff(); a.hint('Wait mode off'); }
     }
     if (k === 'mic') { if (v) micOn().then(function (ok) { if (ok) a.hint('Listening to your piano while the music waits'); }); else micOff(); }
@@ -338,7 +389,7 @@
     var ids = { wait: 'lWait', mic: 'lMic', ramp: 'lRamp', parts: 'lParts', countin: 'lCount', metro: 'lMetro', preview: 'lNext' };
     for (var k in ids) { var e = $(ids[k]); if (e) e.checked = !!O[k]; }
     if ($('lvl')) $('lvl').value = O.level;
-    if ($('waitBtn')) $('waitBtn').setAttribute('aria-pressed', String(O.wait));
+    if ($('waitBtn')) { $('waitBtn').setAttribute('aria-pressed', String(O.wait)); $('waitBtn').title = O.wait ? (midiCount() ? 'Wait mode: listening to your MIDI keyboard (W)' : mic ? 'Wait mode: listening to your piano through the microphone (W)' : 'Wait mode: click the lit keys (W)') : 'Wait mode: the music waits until you play the right keys (W)'; }
     if ($('lvlBtn')) $('lvlBtn').textContent = { full: 'Full', two: '2 hands', medium: 'Medium', easy: 'Easy' }[O.level];
     if ($('lMicRow')) $('lMicRow').hidden = !O.wait;
     if ($('lMidi')) $('lMidi').textContent = midiCount() ? 'MIDI keyboard connected' : 'No MIDI keyboard found';
@@ -357,12 +408,9 @@
     if (e.key === 'w' || e.key === 'W') set('wait', !O.wait);
   });
   A().P.onloop = onLoop;
-  // reconnect what was allowed before, without asking again
+  // wait mode was left on last time: start listening again (the browser asks for the microphone if it has to)
   try {
-    if (O.wait && navigator.permissions) {
-      navigator.permissions.query({ name: 'midi' }).then(function (p) { if (p.state === 'granted') midiOn(); }, function () {});
-      if (O.mic) navigator.permissions.query({ name: 'microphone' }).then(function (p) { if (p.state === 'granted') micOn(); }, function () {});
-    }
+    if (O.wait) startListening(true);
   } catch (e) {}
   syncUI();
 })();
