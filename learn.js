@@ -50,13 +50,15 @@
       return keep;
     }
     // time needed to get there: jumping further than the hand's span takes longer
+    // measured from the nearest key the hand just played: in a run or arpeggio the hand slides along, it does not jump
     function canMove(h, keep, t) {
-      if (h.t < -1) return true;
-      var shift = Math.max(0, Math.max(h.hi, hi(keep)) - Math.min(h.lo, lo(keep)) - 12);
+      if (h.t < -1 || !h.keys || !h.keys.length) return true;
+      var d = 0; keep.forEach(function (n) { var m = 99; h.keys.forEach(function (k) { m = Math.min(m, Math.abs(n.midi - k)); }); d = Math.max(d, m); });
+      var shift = Math.max(0, d - 12);
       return !shift || t - h.t >= 0.11 + 0.013 * shift;
     }
     function far(h, keep) { return h.t < -1 ? 0 : Math.abs((lo(keep) + hi(keep)) / 2 - (h.lo + h.hi) / 2); }
-    function hand(h) { return { lo: h.lo, hi: h.hi, t: h.t, held: h.held.map(function (o) { return { midi: o.midi, t0: o.t0, t1: o.t1, c: o.c }; }) }; }
+    function hand(h) { return { lo: h.lo, hi: h.hi, t: h.t, keys: h.keys, held: h.held.map(function (o) { return { midi: o.midi, t0: o.t0, t1: o.t1, c: o.c }; }) }; }
     // a hand plays new keys: it lets go of keys that are now out of reach or whose fingers it needs (oldest first)
     function play(h, side, keep, t, out) {
       var a = lo(keep), b = hi(keep);
@@ -67,7 +69,7 @@
         return true;
       });
       keep.forEach(function (n) { var c = null; if (out) { c = copy(n); c.h = side; out.push(c); } h.held.push({ midi: n.midi, t0: n.t0, t1: n.t1, c: c }); });
-      h.lo = a; h.hi = b; h.t = t;
+      h.lo = a; h.hi = b; h.t = t; h.keys = keep.map(function (n) { return n.midi; });
     }
     function options(st, g, t) {
       var k = g.length, top = g[k - 1], bot = g[0], res = [];

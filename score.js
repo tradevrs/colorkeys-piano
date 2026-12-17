@@ -158,31 +158,80 @@
   }
 
   // ---------------- which hand plays what ----------------
+  // a note belongs to the line it continues: the hand whose last notes are much closer in pitch, and recent, plays it
+  var SPLIT = { line: 0.5, reach: 0.35, reg: 0.16, leap: 0, quick: 0.2, win: 2, winT: 0.4, rest: 0.5 };
+  // the keys one hand played in the last moment: together they must fit under the hand
+  function winCost(recent, a, t) { var lo = 999, hi = -1; recent.forEach(function (o) { if (o.t > t - SPLIT.winT) { lo = Math.min(lo, o.m); hi = Math.max(hi, o.m); } }); a.forEach(function (n) { lo = Math.min(lo, n.m); hi = Math.max(hi, n.m); }); return hi - lo > 12 ? SPLIT.win * (hi - lo - 12) : 0; }
+  function keepRecent(recent, a, t) { return recent.filter(function (o) { return o.t > t - SPLIT.winT; }).concat(a.map(function (n) { return { m: n.m, t: t }; })); }
+  function lineCost(a, own, ownT, other, otherT, t) {
+    var c = 0, dt = t - ownT;
+    // a hand cannot leap far between two quick notes
+    if (own.length && dt < SPLIT.quick) a.forEach(function (n) { var d = 99; own.forEach(function (o) { d = Math.min(d, Math.abs(n.m - o.m)); }); if (d > 5 && d < 99) c += SPLIT.leap * (d - 5) * (1 - dt / SPLIT.quick); });
+    if (!other.length || t - otherT > SPLIT.reach || (own.length && dt > SPLIT.rest)) return c; // a hand that has been resting can come in anywhere
+    var fresh = 1 - (t - otherT) / SPLIT.reach;
+    a.forEach(function (n) {
+      var dO = 99, dS = own.length ? 99 : 24;
+      other.forEach(function (o) { dO = Math.min(dO, Math.abs(n.m - o.m)); }); own.forEach(function (o) { dS = Math.min(dS, Math.abs(n.m - o.m)); });
+      if (dS - dO > 2) c += SPLIT.line * Math.min(12, dS - dO - 2) * fresh;
+    });
+    return c;
+  }
+  function near(a, b) { var d = 99; a.forEach(function (n) { b.forEach(function (o) { d = Math.min(d, Math.abs(n.m - o.m)); }); }); return d; } // a broken chord moves through the hand without moving the hand
+  // The first notes of a quick run belong to the run. A chain of quick steps (each a fourth or less, all one way) that
+  // the right hand finishes going up, or the left hand finishes going down, may start in the other hand's range.
+  // Its first notes move over to the run's hand when the other hand is busy at that moment with its own notes
+  // further away (like Moonlight's bass under the right-hand arpeggios), the run's hand can reach them, and nothing crosses.
+  function joinRuns(ev, hand) {
+    var Q = 0.14;
+    ['R', 'L'].forEach(function (O) {
+      var H = O === 'R' ? 'L' : 'R', dir = O === 'R' ? 1 : -1, used = {};
+      for (var k = 0; k < ev.length; k++) ev[k].n.forEach(function (n0) {
+        if (used[n0.i]) return;
+        var chain = [{ n: n0, k: k }], j = k, cur = n0;
+        while (j + 1 < ev.length && ev[j + 1].t - ev[j].t <= Q) {
+          var nx = null; ev[j + 1].n.forEach(function (o) { var d = (o.m - cur.m) * dir; if (d > 0 && d <= 5 && (!nx || d < (nx.m - cur.m) * dir)) nx = o; });
+          if (!nx) break; j++; cur = nx; chain.push({ n: nx, k: j });
+        }
+        chain.forEach(function (c) { used[c.n.i] = 1; });
+        var first = 0; while (first < chain.length && hand[chain[first].n.i] === H) first++;
+        if (!first || chain.length - first < 2 || chain.slice(first).some(function (c) { return hand[c.n.i] !== O; })) return;
+        var ms = chain.map(function (c) { return c.n.m; }); if (Math.max.apply(null, ms) - Math.min.apply(null, ms) > 12) return;
+        for (var x = 0; x < first; x++) {
+          var c = chain[x], e = ev[c.k];
+          // the other hand plays its own note (further away, on its side) at the same moment or just before or after
+          var busy = false; for (var y = Math.max(0, c.k - 1); y <= Math.min(ev.length - 1, c.k + 1); y++) if (Math.abs(ev[y].t - e.t) <= Q) ev[y].n.forEach(function (o) { if (o !== c.n && hand[o.i] === H && (c.n.m - o.m) * dir >= 5) busy = true; });
+          if (!busy || e.n.some(function (o) { return o !== c.n && hand[o.i] === H && (o.m - c.n.m) * dir > 0; })) return;
+        }
+        for (x = 0; x < first; x++) hand[chain[x].n.i] = O;
+      });
+    });
+  }
   function splitHands(notes) {
     var ev = [], c = null;
     notes.forEach(function (n, i) { if (!c || n.t0 - c.t > 0.04) { c = { t: n.t0, n: [] }; ev.push(c); } c.n.push({ m: n.midi, i: i, e: n.t1 }); });
     ev.forEach(function (e) { e.n.sort(function (a, b) { return a.m - b.m; }); });
     // state: centre of each hand after the event, for every possible split point
-    var prev = [{ c: 0, L: 48, R: 69, tl: -9, tr: -9, el: [], er: [], b: null }], hist = [];
+    var prev = [{ c: 0, L: 48, R: 69, tl: -9, tr: -9, el: [], er: [], rl: [], rr: [], b: null }], hist = [];
     ev.forEach(function (e) {
       var cur = [], k = e.n.length;
       for (var s = 0; s <= k; s++) {
         var l = e.n.slice(0, s), r = e.n.slice(s), own = 0;
-        [[l, 1], [r, 0]].forEach(function (g) { var a = g[0]; if (!a.length) return; var sp = a[a.length - 1].m - a[0].m; own += sp > 12 ? 2 + (sp - 12) * (sp > 14 ? 6 : 2) : 0; own += Math.max(0, a.length - 4) * 2 + Math.max(0, a.length - 5) * 12; /* a hand reaches about a ninth and has five fingers */ a.forEach(function (n) { own += g[1] ? Math.max(0, n.m - 62) * 0.16 : Math.max(0, 57 - n.m) * 0.16; }); });
+        [[l, 1], [r, 0]].forEach(function (g) { var a = g[0]; if (!a.length) return; var sp = a[a.length - 1].m - a[0].m; own += sp > 12 ? 2 + (sp - 12) * (sp > 14 ? 6 : 2) : 0; own += Math.max(0, a.length - 4) * 2 + Math.max(0, a.length - 5) * 12; /* a hand reaches about a ninth and has five fingers */ a.forEach(function (n) { own += g[1] ? Math.max(0, n.m - 62) * SPLIT.reg : Math.max(0, 57 - n.m) * SPLIT.reg; }); });
         var lm = l.length ? (l[0].m + l[l.length - 1].m) / 2 : null, rm = r.length ? (r[0].m + r[r.length - 1].m) / 2 : null, best = null;
         prev.forEach(function (p) {
           var v = p.c + own, d;
-          if (lm != null) { d = Math.abs(lm - p.L); v += Math.max(0, d - 2) * 0.16 / (0.6 + Math.min(2, e.t - p.tl)); p.el.forEach(function (o) { if (o.e > e.t + 0.06) { var x = Math.max(Math.abs(o.m - l[0].m), Math.abs(o.m - l[l.length - 1].m)); if (x > 14) v += 0.8; } }); if (lm > p.R) v += 2; }
-          if (rm != null) { d = Math.abs(rm - p.R); v += Math.max(0, d - 2) * 0.16 / (0.6 + Math.min(2, e.t - p.tr)); p.er.forEach(function (o) { if (o.e > e.t + 0.06) { var x = Math.max(Math.abs(o.m - r[0].m), Math.abs(o.m - r[r.length - 1].m)); if (x > 14) v += 0.8; } }); if (rm < p.L) v += 2; }
+          if (lm != null) { d = Math.min(Math.abs(lm - p.L), near(l, p.el)); v += Math.max(0, d - 2) * 0.16 / (0.6 + Math.min(2, e.t - p.tl)); p.el.forEach(function (o) { if (o.e > e.t + 0.06) { var x = Math.max(Math.abs(o.m - l[0].m), Math.abs(o.m - l[l.length - 1].m)); if (x > 14) v += 0.8; } }); if (lm > p.R) v += 2; v += lineCost(l, p.el, p.tl, p.er, p.tr, e.t) + winCost(p.rl, l, e.t); }
+          if (rm != null) { d = Math.min(Math.abs(rm - p.R), near(r, p.er)); v += Math.max(0, d - 2) * 0.16 / (0.6 + Math.min(2, e.t - p.tr)); p.er.forEach(function (o) { if (o.e > e.t + 0.06) { var x = Math.max(Math.abs(o.m - r[0].m), Math.abs(o.m - r[r.length - 1].m)); if (x > 14) v += 0.8; } }); if (rm < p.L) v += 2; v += lineCost(r, p.er, p.tr, p.el, p.tl, e.t) + winCost(p.rr, r, e.t); }
           if (!best || v < best.v) best = { v: v, p: p };
         });
         var p = best.p;
-        cur.push({ c: best.v, s: s, b: p, L: lm == null ? p.L : p.L * 0.35 + lm * 0.65, R: rm == null ? p.R : p.R * 0.35 + rm * 0.65, tl: lm == null ? p.tl : e.t, tr: rm == null ? p.tr : e.t, el: lm == null ? p.el : l, er: rm == null ? p.er : r });
+        cur.push({ c: best.v, s: s, b: p, L: lm == null ? p.L : p.L * 0.35 + lm * 0.65, R: rm == null ? p.R : p.R * 0.35 + rm * 0.65, tl: lm == null ? p.tl : e.t, tr: rm == null ? p.tr : e.t, el: lm == null ? p.el : l, er: rm == null ? p.er : r, rl: lm == null ? p.rl : keepRecent(p.rl, l, e.t), rr: rm == null ? p.rr : keepRecent(p.rr, r, e.t) });
       }
       hist.push(cur); prev = cur;
     });
     var hand = new Array(notes.length), st = prev.reduce(function (a, b) { return b.c < a.c ? b : a; });
     for (var i = ev.length - 1; i >= 0; i--) { ev[i].n.forEach(function (n, j) { hand[n.i] = j < st.s ? 'L' : 'R'; }); st = st.b; }
+    joinRuns(ev, hand);
     return hand;
   }
 
@@ -441,6 +490,6 @@
     return out.join('\n');
   }
 
-  var api = { FW: FW, assignFingers: assignFingers, findBeats: findBeats, splitHands: splitHands, buildScore: buildScore, toText: toText, estimateKey: estimateKey, vexKey: vexKey, label: label, KEYNAME: KEYNAME };
+  var api = { FW: FW, SPLIT: SPLIT, assignFingers: assignFingers, findBeats: findBeats, splitHands: splitHands, buildScore: buildScore, toText: toText, estimateKey: estimateKey, vexKey: vexKey, label: label, KEYNAME: KEYNAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Score = api;
 })(typeof self !== 'undefined' ? self : this);
