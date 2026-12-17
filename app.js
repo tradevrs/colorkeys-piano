@@ -464,6 +464,7 @@
     var a = part ? P.loop[0] : Math.max(0, first - 1.5), b = part ? P.loop[1] : Math.min(P.dur, last + 0.5);
     if (P.playing) P.pause(); P.loop = null; P.onstate('loop'); if (P.src === 'rec') { P.src = 'piano'; setSrc(); }
     if (!isReel) { v.k = Math.min(innerWidth / 1920, innerHeight / 1080); app.classList.add('clean', 'rec'); app.style.cssText = 'position:fixed;left:0;top:0;width:1920px;height:1080px;min-height:0;transform:scale(' + v.k + ');transform-origin:0 0;z-index:40'; await wait(900); }
+    if (isReel) { var lo = 108, hi = 21; S.notes.forEach(function (n) { if (n.t1 > a && n.t0 < b) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } }); if (lo <= hi) { lo = Math.max(21, lo - 2); hi = Math.min(108, hi + 2); while (hi - lo < 35) { if (lo > 21) lo--; if (hi < 108) hi++; } if (BL[lo % 12]) lo--; if (BL[hi % 12]) hi++; S.range = [lo, hi]; } } /* a reel shows only the keys this clip uses: bigger notes, finger numbers readable on a phone */
     P.seek(a); dirty = true;
     var type = recType(), stream = c.captureStream(60), mr; stream.addTrack(P.stream().getAudioTracks()[0]);
     try { mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: isReel ? 16000000 : 20000000, audioBitsPerSecond: 320000 }); } catch (e) { movieEnd(); hint('This browser cannot make videos'); return; }
@@ -481,7 +482,7 @@
     hint((isReel ? (part ? 'Making a reel of this part' : 'Making a reel of the whole song (tip: pick a part first for a short one)') : 'Making the YouTube video of the whole song') + '. Keep this tab in front. Esc stops');
     await wait(isReel ? 700 : 1500); if (!reel) return; reel.started = true; P.play();
   }
-  function movieEnd() { app.style.cssText = ''; app.classList.remove('rec', 'clean'); $('reelBtn').setAttribute('aria-pressed', 'false'); $('recBtn').setAttribute('aria-pressed', 'false'); dirty = true; }
+  function movieEnd() { S.range = null; app.style.cssText = ''; app.classList.remove('rec', 'clean'); $('reelBtn').setAttribute('aria-pressed', 'false'); $('recBtn').setAttribute('aria-pressed', 'false'); dirty = true; }
   function reelStop() { if (reel && reel.mr.state !== 'inactive') reel.mr.stop(); }
   async function reelSave() {
     var r = reel; reel = null; movieEnd(); if (!r) return; P.loop = r.keep; P.onstate('loop');
