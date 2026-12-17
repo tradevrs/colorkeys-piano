@@ -429,40 +429,72 @@
     g.font = '600 30px Figtree,system-ui,sans-serif'; g.fillStyle = '#9a939c'; g.fillText('Piano tutorial  ·  2 hands' + (P.speed !== 1 ? '  ·  ' + Math.round(P.speed * 100) + '% speed' : ''), 60, 160 + lines.length * 62 + 6);
   }
   function reelFoot(g, W, H, F) { g.fillStyle = '#131115'; g.fillRect(0, H - F, W, F); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 28px Figtree,system-ui,sans-serif'; g.fillStyle = '#7b747c'; g.fillText('Learn it slowly on ColorKeys Piano', W / 2, H - F + 46); }
-  async function reelGo() {
+  // ================= the 16:9 video, also drawn by the app (no screen sharing, nothing to film) =================
+  // The page is laid out at 1920 × 1080 (shown scaled down) and every frame is painted from it: the header, the sheet
+  // music (each line as a sharp picture, the notes now playing ringed, the red play line) and the falling notes.
+  function svgImg(el) { var s = new XMLSerializer().serializeToString(el); if (s.indexOf('xmlns="http://www.w3.org/2000/svg"') < 0) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'); var im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); return im; }
+  function paintWide(g, t, v) {
+    var A = app.getBoundingClientRect(), k = v.k;
+    function lr(el) { var r = el.getBoundingClientRect(); return { x: (r.left - A.left) / k, y: (r.top - A.top) / k, w: r.width / k, h: r.height / k }; }
+    function font(c) { return c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#131115'; g.fillRect(0, 0, 1920, 1080); g.textAlign = 'left'; g.textBaseline = 'middle';
+    var bs = document.querySelector('.brand svg'), r; if (!v.brand) v.brand = svgImg(bs); r = lr(bs); if (v.brand.complete && v.brand.naturalWidth) g.drawImage(v.brand, r.x, r.y, r.w, r.h);
+    var b = document.querySelector('.brand b'); if (b.offsetParent) { r = lr(b); var cb = getComputedStyle(b), x = r.x; g.font = font(cb); b.childNodes.forEach(function (nd) { var tx = nd.textContent; g.fillStyle = nd.nodeType === 1 ? getComputedStyle(nd).color : cb.color; g.fillText(tx, x, r.y + r.h / 2); x += g.measureText(tx).width; }); }
+    var so = document.querySelector('.song'); if (so.offsetParent) { r = lr(so); g.fillStyle = getComputedStyle(so).borderLeftColor; g.fillRect(r.x, r.y, 1, r.h); }
+    ['title', 'sub'].forEach(function (id) { var e = $(id); if (!e.offsetParent) return; var q = lr(e), c = getComputedStyle(e); g.font = font(c); g.fillStyle = c.color; g.fillText(e.textContent, q.x, q.y + q.h / 2); });
+    var sh = $('sheet'), sr = lr(sh); g.save(); g.fillStyle = '#ffffff'; rr(g, sr.x, sr.y, sr.w, sr.h, 14); g.beginPath(); g.rect(sr.x, sr.y, sr.w, sr.h); g.clip();
+    sh.querySelectorAll('.sys svg').forEach(function (sv) { var q = lr(sv); if (q.y > sr.y + sr.h || q.y + q.h < sr.y) return; var im = v.imgs.get(sv); if (!im) { im = svgImg(sv); v.imgs.set(sv, im); } if (im.complete && im.naturalWidth) g.drawImage(im, q.x, q.y, q.w, q.h); });
+    g.strokeStyle = '#a3162b'; g.lineWidth = 2.5; g.shadowColor = '#a3162b'; g.shadowBlur = 6;
+    S.lit.forEach(function (p) { p.els.forEach(function (e) { var q = lr(e); if (!q.w || q.w > 40 || q.h > 40) return; g.beginPath(); g.ellipse(q.x + q.w / 2, q.y + q.h / 2, q.w / 2 + 3, q.h / 2 + 3, 0, 0, 7); g.stroke(); }); });
+    g.shadowBlur = 0; var ph = $('ph'); if (ph.style.display !== 'none') { var q2 = lr(ph); g.globalAlpha = 0.75; g.fillStyle = '#a3162b'; rr(g, q2.x, q2.y, q2.w, q2.h, 2); g.globalAlpha = 1; }
+    g.restore();
+    var st = lr($('stage')), w = Math.round(st.w), h = Math.round(st.h); if (v.rc.width !== w || v.rc.height !== h) { v.rc.width = w; v.rc.height = h; }
+    v.rg.setTransform(1, 0, 0, 1, 0, 0); drawRoll(t, { g: v.rg, w: w, h: h }); g.drawImage(v.rc, Math.round(st.x), Math.round(st.y));
+  }
+  // kind 'reel': 1080 × 1920 for Shorts, TikTok and Reels (a part or loop you picked, else the whole song);
+  // kind 'wide': 1920 × 1080 for YouTube, always the whole song. Both use the app's own piano sound and save an MP4.
+  async function movieGo(kind) {
     if (rec || reel) return; if (!S.score || !S.notes.length || $('play').disabled) { hint('Open a song first'); return; }
-    if ($('waitBtn') && $('waitBtn').getAttribute('aria-pressed') === 'true') { hint('Turn Wait off first: a reel plays by itself'); return; }
-    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { hint('This browser cannot record a reel'); return; }
-    var W = 1080, H = 1920, HEAD = 330, FOOT = 300, c = document.createElement('canvas'), g = c.getContext('2d'), rc = document.createElement('canvas'); c.width = W; c.height = H; rc.width = W; rc.height = H - HEAD - FOOT;
-    var rg = rc.getContext('2d'), first = S.notes.reduce(function (a, n) { return Math.min(a, n.t0); }, P.dur), last = S.notes.reduce(function (a, n) { return Math.max(a, n.t1); }, 0);
-    var a = P.loop ? P.loop[0] : Math.max(0, first - 1.2), b = P.loop ? P.loop[1] : Math.min(P.dur, last + 0.5), keep = P.loop;
-    if (P.playing) P.pause(); P.loop = null; P.onstate('loop'); if (P.src === 'rec') { P.src = 'piano'; setSrc(); } P.seek(a);
+    if ($('waitBtn') && $('waitBtn').getAttribute('aria-pressed') === 'true') { hint('Turn Wait off first: the video plays by itself'); return; }
+    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { hint('This browser cannot make videos'); return; }
+    var isReel = kind === 'reel'; if (!isReel && innerWidth < 900) { hint('Use a computer (or a wider window) for the YouTube video, or make a Reel'); return; }
+    var W = isReel ? 1080 : 1920, H = isReel ? 1920 : 1080, HEAD = 330, FOOT = 300, c = document.createElement('canvas'), g = c.getContext('2d'), rc = document.createElement('canvas'); c.width = W; c.height = H;
+    var v = { k: 1, rc: rc, rg: rc.getContext('2d'), imgs: new Map(), brand: null }; if (isReel) { rc.width = W; rc.height = H - HEAD - FOOT; }
+    var first = S.notes.reduce(function (a, n) { return Math.min(a, n.t0); }, P.dur), last = S.notes.reduce(function (a, n) { return Math.max(a, n.t1); }, 0), keep = P.loop, part = isReel && P.loop;
+    var a = part ? P.loop[0] : Math.max(0, first - 1.5), b = part ? P.loop[1] : Math.min(P.dur, last + 0.5);
+    if (P.playing) P.pause(); P.loop = null; P.onstate('loop'); if (P.src === 'rec') { P.src = 'piano'; setSrc(); }
+    if (!isReel) { v.k = Math.min(innerWidth / 1920, innerHeight / 1080); app.classList.add('clean', 'rec'); app.style.cssText = 'position:fixed;left:0;top:0;width:1920px;height:1080px;min-height:0;transform:scale(' + v.k + ');transform-origin:0 0;z-index:40'; await wait(900); }
+    P.seek(a); dirty = true;
     var type = recType(), stream = c.captureStream(60), mr; stream.addTrack(P.stream().getAudioTracks()[0]);
-    try { mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 16000000, audioBitsPerSecond: 320000 }); } catch (e) { hint('This browser cannot record a reel'); return; }
-    reel = { mr: mr, chunks: [], type: mr.mimeType || type, b: b, keep: keep, done: false };
+    try { mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: isReel ? 16000000 : 20000000, audioBitsPerSecond: 320000 }); } catch (e) { movieEnd(); hint('This browser cannot make videos'); return; }
+    reel = { mr: mr, chunks: [], type: mr.mimeType || type, b: b, keep: keep, done: false, kind: kind };
     mr.ondataavailable = function (e) { if (e.data && e.data.size && reel) reel.chunks.push(e.data); };
     mr.onstop = reelSave;
     (function frame() {
       if (!reel) return; var t = P.playing ? P.time() : P.pos;
-      reelHead(g, W, HEAD); rg.setTransform(2, 0, 0, 2, 0, 0); drawRoll(t, { g: rg, w: rc.width / 2, h: rc.height / 2 }); /* drawn as on a phone screen: big, readable notes */ g.drawImage(rc, 0, HEAD); reelFoot(g, W, H, FOOT);
-      if (!reel.done && reel.started && (t >= reel.b + 1 || !P.playing)) { reel.done = true; if (P.playing) P.pause(); setTimeout(reelStop, 400); }
+      if (isReel) { reelHead(g, W, HEAD); v.rg.setTransform(2, 0, 0, 2, 0, 0); drawRoll(t, { g: v.rg, w: rc.width / 2, h: rc.height / 2 }); /* drawn as on a phone screen: big, readable notes */ g.drawImage(rc, 0, HEAD); reelFoot(g, W, H, FOOT); }
+      else paintWide(g, t, v);
+      if (!reel.done && reel.started && (t >= reel.b + (isReel ? 1 : 2.5) || !P.playing)) { reel.done = true; if (P.playing) P.pause(); setTimeout(reelStop, isReel ? 400 : 1500); }
       requestAnimationFrame(frame);
     })();
-    mr.start(1000); app.classList.add('reeling'); $('reelBtn').setAttribute('aria-pressed', 'true');
-    hint((keep ? 'Recording this part as a reel' : 'Recording the whole song as a reel (tip: pick a part first for a short one)') + '. Keep this tab in front. Esc stops');
-    await wait(700); if (!reel) return; reel.started = true; P.play();
+    mr.start(1000); $(isReel ? 'reelBtn' : 'recBtn').setAttribute('aria-pressed', 'true');
+    hint((isReel ? (part ? 'Making a reel of this part' : 'Making a reel of the whole song (tip: pick a part first for a short one)') : 'Making the YouTube video of the whole song') + '. Keep this tab in front. Esc stops');
+    await wait(isReel ? 700 : 1500); if (!reel) return; reel.started = true; P.play();
   }
+  function movieEnd() { app.style.cssText = ''; app.classList.remove('rec', 'clean'); $('reelBtn').setAttribute('aria-pressed', 'false'); $('recBtn').setAttribute('aria-pressed', 'false'); dirty = true; }
   function reelStop() { if (reel && reel.mr.state !== 'inactive') reel.mr.stop(); }
   async function reelSave() {
-    var r = reel; reel = null; app.classList.remove('reeling'); $('reelBtn').setAttribute('aria-pressed', 'false'); if (!r) return; P.loop = r.keep; P.onstate('loop');
+    var r = reel; reel = null; movieEnd(); if (!r) return; P.loop = r.keep; P.onstate('loop');
     if (!r.chunks.length) return; var blob = new Blob(r.chunks, { type: r.type.split(';')[0] });
-    var name = 'ColorKeys reel - ' + (S.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'song') + (/mp4/.test(r.type) ? '.mp4' : '.webm'), size = ' (' + Math.round(blob.size / 1e6) + ' MB)';
+    var name = (r.kind === 'reel' ? 'ColorKeys reel - ' : 'ColorKeys - ') + (S.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'song') + (/mp4/.test(r.type) ? '.mp4' : '.webm'), size = ' (' + Math.round(blob.size / 1e6) + ' MB)';
     try { if (typeof claude !== 'undefined' && claude.use) { var d = await claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); hint('Saved ' + name + size); return; } } } catch (e) {}
     var el = document.createElement('a'), u = URL.createObjectURL(blob); el.href = u; el.download = name; document.body.appendChild(el); el.click(); el.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
     hint('Saved ' + name + size);
   }
-  $('reelBtn').onclick = reelGo;
-  $('recBtn').onclick = recAsk; if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('recBtn').hidden = true; /* phones cannot record their screen */ $('recYes').onclick = recGo; $('recNo').onclick = function () { recDone(); };
+  $('reelBtn').onclick = function () { movieGo('reel'); };
+  $('recBtn').onclick = function () { movieGo('wide'); }; /* the old screen recording stays below, unused */
+
+   $('recYes').onclick = recGo; $('recNo').onclick = function () { recDone(); };
   $('openBtn').onclick = function () { $('file').click(); }; $('file').onchange = function () { var f = this.files[0]; this.value = ''; if (f) openFile(f); };
   ['dragenter', 'dragover'].forEach(function (n) { addEventListener(n, function (e) { e.preventDefault(); app.classList.add('over'); }); }); addEventListener('dragleave', function (e) { if (!e.relatedTarget) app.classList.remove('over'); }); addEventListener('drop', function (e) { e.preventDefault(); app.classList.remove('over'); var f = e.dataTransfer.files[0]; if (f) openFile(f); });
   // a clicked button lets go of the keyboard, so Space and Enter never repeat it
@@ -470,7 +502,7 @@
   addEventListener('keyup', function (e) { if ((e.key === ' ' || e.key === 'Enter') && e.target.tagName === 'BUTTON' && !rec && !/SELECT|INPUT/.test(e.target.tagName)) e.preventDefault(); });
   addEventListener('keydown', function (e) {
     if (/SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return; var k = e.key;
-    if (reel) { e.preventDefault(); if (k === 'Escape') { reel.done = true; P.pause(); reelStop(); } return; }
+    if (reel) { e.preventDefault(); if (k === 'Escape') { reel.done = true; if (P.playing) P.pause(); reelStop(); } return; }
     if (rec) { if (k === 'Escape') { e.preventDefault(); if (rec.mr) recStop(); else recDone(); } else if (rec.mr) e.preventDefault(); return; }
     if (k === ' ') { e.preventDefault(); if (!e.repeat) toggle(); } /* Space is always play / pause, never the last button you clicked */
     else if (k === 'Enter') { e.preventDefault(); if (!e.repeat) P.stop(); } /* Enter stops and goes back to the start */
@@ -480,7 +512,7 @@
     else if (k === '-' || k === '_') speed(-1); else if (k === '=' || k === '+') speed(1);
     else if (k === 'Home') P.stop(); else if (k === 'Escape') { closeOpts(); if (app.classList.contains('clean')) clean(false); }
     else if (k === 'c' || k === 'C') clean(!app.classList.contains('clean'));
-    else if (k === 'r' || k === 'R') recAsk(); else if (k === 'v' || k === 'V') reelGo();
+    else if (k === 'r' || k === 'R') movieGo('wide'); else if (k === 'v' || k === 'V') movieGo('reel');
   });
   $('save').onclick = async function () {
     var btn = this, sv = $('sheet').querySelectorAll('svg'), note = function (t) { btn.textContent = t; setTimeout(function () { btn.textContent = 'Save the sheet (SVG)'; }, 2200); }; if (!sv.length) return;
