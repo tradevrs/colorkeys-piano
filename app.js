@@ -200,9 +200,9 @@
     S.score = Score.buildScore(S.notes, opt(fixed || lvl !== 'full' ? S.notes.map(function (n) { return n.h; }) : null));
     S.notes.forEach(function (n, i) { n.h = S.score.hand[i]; }); fingering(S.notes); // quick guess first, then the page's own fingering wins
     S.notes.forEach(function (n, i) { if (S.score.finger && S.score.finger[i]) n.f = S.score.finger[i]; });
-    $('sheet').classList.toggle('fing', byFinger());
+    $('sheet').classList.toggle('fing', byFinger()); document.body.classList.toggle('fing', byFinger());
     $('sub').textContent = [S.score.keyName.replace('b ', '♭ ').replace('#', '♯'), Math.round(S.score.bpm) + ' BPM', S.score.beats + '/4', S.score.measures.length + ' bars'].join('  ·  ');
-    say(''); drawSheet(); drawMap(); dirty = true; if (window.Learn) Learn.rebuilt();
+    say(''); drawSheet(); drawMap(); showPins(); dirty = true; if (window.Learn) Learn.rebuilt();
   }
   var DUR = { 16: 'w', 12: 'hd', 8: 'h', 6: 'qd', 4: 'q', 3: '8d', 2: '8', 1: '16' }, KS = { '0': 'C', '1': 'G', '2': 'D', '3': 'A', '4': 'E', '5': 'B', '6': 'F#', '-1': 'F', '-2': 'Bb', '-3': 'Eb', '-4': 'Ab', '-5': 'Db', '-6': 'Gb' };
   function clearSheet() { $('sheet').querySelectorAll('.sys').forEach(function (d) { d.remove(); }); S.sys = []; S.parts = []; S.lit = []; S.lastSys = -1; $('ph').style.display = 'none'; }
@@ -293,10 +293,13 @@
       var n = N[i]; if (n.t0 > t + S.look) break; if (n.t1 < t && n.t0 + 0.2 < t) continue; var k = K[n.midi]; if (!k) continue; var off = P.hand !== 'both' && n.h !== P.hand, yb = Math.min(fall, fall - (n.t0 - t) * pps), yt = fall - (n.t1 - t) * pps, h = Math.max(4, yb - yt - 1.5, Math.min(17, n.room * pps - 3) - Math.max(0, (t - n.t0) * pps)), x = k.x + (k.b ? 0 : k.w * 0.1), w = k.b ? k.w : k.w * 0.8, hit = n.t0 <= t && t < n.t1, col = fcol(n), tc = ftxt(n);
       if (!k.b) { var lb = BL[(n.midi + 11) % 12] && besideBlack(n.midi - 1, n), rb = BL[(n.midi + 1) % 12] && besideBlack(n.midi + 1, n), xl = k.x + k.w * (lb ? 0.3 : 0.1) + (lb ? 2 : 0), xr = k.x + k.w * (rb ? 0.7 : 0.9) - (rb ? 2 : 0); x = xl; w = xr - xl; }
       g.globalAlpha = off ? 0.16 : 1; g.fillStyle = hit ? '#fff' : col; rr(g, x, yb - h, w, h, 6); if (hit) { g.fillStyle = col; rr(g, x + 2, yb - h + 2, w - 4, h - 2, 5); if (!off) { lit[n.midi] = col; if (n.f) act[n.h === 'L' ? 'L' : 'R'][n.f] = 1; } }
-      if (n.f && byFinger() && !off && w > 11 && h > (names !== 'off' ? 34 : 14)) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 13 : 11) + 'px Figtree,system-ui,sans-serif'; g.fillText(n.f, x + w / 2, yb - h + 10); }
-      if (names !== 'off' && w > 11 && h > 12 && !off) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 14 : 13) + 'px Figtree,system-ui,sans-serif'; g.fillText(Score.label(n.midi, fifths, names).replace(/-?\d+$/, ''), x + w / 2, yb - Math.min(11, h / 2)); } g.globalAlpha = 1;
+      var both = names !== 'off' && h > 34, solo = n.f && byFinger() && !off && w > 11 && h > 12 && names !== 'off' && !both; /* too short for two labels: the finger number goes first, then the note */
+      if (solo) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 13 : 11) + 'px Figtree,system-ui,sans-serif'; g.fillText(w > 26 ? n.f + ' ' + Score.label(n.midi, fifths, names).replace(/-?\d+$/, '') : String(n.f), x + w / 2, yb - Math.min(11, h / 2)); }
+      else if (n.f && byFinger() && !off && w > 11 && h > (names !== 'off' ? 34 : 14)) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 13 : 11) + 'px Figtree,system-ui,sans-serif'; g.fillText(n.f, x + w / 2, yb - h + 10); }
+      if (!solo && names !== 'off' && w > 11 && h > 12 && !off) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 14 : 13) + 'px Figtree,system-ui,sans-serif'; g.fillText(Score.label(n.midi, fifths, names).replace(/-?\d+$/, ''), x + w / 2, yb - Math.min(11, h / 2)); } g.globalAlpha = 1;
     }
     for (m in held) lit[m] = '#fff3';
+    if (byFinger() && W > 300) { /* finger key, top left: colours are fingers, not hands */ g.save(); g.globalAlpha = 0.9; g.font = '800 12px Figtree,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (var fi = 1; fi <= 5; fi++) { g.fillStyle = FING[fi]; rr(g, 10 + (fi - 1) * 22, 8, 18, 18, 5); g.fillStyle = '#131115'; g.fillText(fi, 19 + (fi - 1) * 22, 17.5); } g.fillStyle = '#9a939c'; g.textAlign = 'left'; g.font = '600 12px Figtree,system-ui,sans-serif'; g.fillText('fingers: 1 thumb … 5 little', 122, 17.5); g.restore(); }
     for (m in K) if (!K[m].b) { g.fillStyle = lit[m] && held[m] == null ? lit[m] : held[m] ? '#d9d3cc' : '#faf8f3'; g.fillRect(K[m].x + 0.5, fall, K[m].w - 1, kh); if (m % 12 === 0 || (names !== 'off' && K[m].w > 26)) { g.fillStyle = lit[m] ? '#131115' : '#7b747c'; g.font = '700 13px Figtree,system-ui,sans-serif'; g.fillText(Score.label(+m, fifths, names === 'solfege' ? 'solfege' : 'letters').replace(/-?\d+$/, m % 12 === 0 && names !== 'solfege' ? '$&' : ''), K[m].x + K[m].w / 2, fall + kh - 14); } }
     for (m in K) if (K[m].b) { g.fillStyle = '#131115'; g.fillRect(K[m].x, fall, K[m].w, kh * 0.62); g.fillStyle = lit[m] && held[m] == null ? lit[m] : held[m] ? '#4a444c' : '#2a262c'; g.fillRect(K[m].x + 1.5, fall, K[m].w - 3, kh * 0.62 - 3); }
     g.fillStyle = css(document.documentElement).getPropertyValue('--x') || '#a3162b'; g.fillRect(0, fall - 4, W, 5);
@@ -332,23 +335,24 @@
   $('slow').onclick = function () { speed(-1); }; $('fast').onclick = function () { speed(1); };
   $('loop').onclick = function () { if (P.loop) P.loop = null; else if (S.sys.length) { var s = S.sys[sysAt(Math.max(0, S.score.unitAt(Math.max(0, P.time())) + 0.02))]; P.loop = [Math.max(0, S.score.timeAt(s.a) - 0.03), Math.min(P.dur, S.score.timeAt(s.b) - 0.03)]; } P.onstate('loop'); };
   // ================= getting back to a spot =================
-  // one bar back or forward, back to where you last pressed play, and flags you set yourself (kept per song)
+  // back to where you last pressed play, and bars you mark yourself (kept per song), shown as buttons you tap to jump
   var from = 0, pins = [], pinsFor = '';
   function pinKey() { return 'ck-pins:' + S.name; }
-  function loadPins() { try { pins = JSON.parse(localStorage.getItem(pinKey()) || '[]'); } catch (e) { pins = []; } dirty = true; }
-  function savePins() { try { localStorage.setItem(pinKey(), JSON.stringify(pins)); } catch (e) {} dirty = true; }
+  function loadPins() { try { pins = JSON.parse(localStorage.getItem(pinKey()) || '[]'); } catch (e) { pins = []; } dirty = true; showPins(); }
+  function savePins() { try { localStorage.setItem(pinKey(), JSON.stringify(pins)); } catch (e) {} dirty = true; showPins(); }
+  function showPins() { var box = $('spots'); box.querySelectorAll('.mk').forEach(function (e) { e.remove(); }); pins.forEach(function (p, i) { var w = document.createElement('span'), go = document.createElement('button'), x = document.createElement('button'), name = S.score ? 'Bar ' + barNo(p) : mmss(p); w.className = 'mk'; go.className = 'go'; go.textContent = name; go.title = 'Jump to ' + name + (i < 9 ? ' (' + (i + 1) + ')' : ''); go.onclick = function () { toPin(i); }; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove the mark at ' + name); x.onclick = function () { pins.splice(i, 1); savePins(); hint('Mark removed'); }; w.appendChild(go); w.appendChild(x); box.appendChild(w); }); }
   function barNo(t) { return S.score ? Math.min(S.score.measures.length, Math.floor(S.score.unitAt(t + 0.05) / S.score.barUnits) + 1) : 0; }
   function barStart(n) { return S.score.timeAt(Math.max(0, n - 1) * S.score.barUnits); }
   function step(d) { var t = Math.max(0, P.time()); if (S.score) { var bu = S.score.barUnits, b = Math.floor(S.score.unitAt(t + 0.05) / bu); if (d > 0 || t - S.score.timeAt(b * bu) < 0.4) b += d; /* back: first to the start of this bar */ P.seek(S.score.timeAt(Math.max(0, b) * bu)); } else P.seek(t + d * 5); if (!P.playing) from = P.pos; }
   function again() { P.seek(from); hint(S.score ? 'Back to bar ' + barNo(from) : 'Back to ' + mmss(from)); }
   function pin() { if (!S.name) return; var t = Math.max(0, P.time()), bt = S.score ? barStart(barNo(t)) : t, gap = S.score ? (barStart(barNo(t) + 1) - bt) / 2 : 1, i = pins.findIndex(function (p) { return Math.abs(p - bt) < gap; });
-    if (i >= 0) { pins.splice(i, 1); hint('Flag removed'); } else { pins.push(bt); pins.sort(function (a, b) { return a - b; }); hint((S.score ? 'Flag at bar ' + barNo(bt) : 'Flag set') + '. Tap it on the map, or press , and . to jump between flags'); } savePins(); }
-  function toPin(d) { if (!pins.length) { hint('No flags yet: press ⚑ at a spot you want to come back to'); return; } var t = Math.max(0, P.time()), p = d < 0 ? pins.filter(function (p) { return p < t - 0.6; }).pop() : pins.filter(function (p) { return p > t + 0.05; })[0]; if (p == null) p = d < 0 ? pins[pins.length - 1] : pins[0]; P.seek(p); if (!P.playing) from = P.pos; }
+    if (i >= 0) { pins.splice(i, 1); hint('Mark removed'); } else { pins.push(bt); pins.sort(function (a, b) { return a - b; }); hint((S.score ? 'Marked bar ' + barNo(bt) : 'Marked') + '. Tap it to come back here'); } savePins(); }
+  function toPin(i) { var p = pins[i]; if (p == null) return; P.seek(p); if (!P.playing) from = P.pos; hint(S.score ? 'Bar ' + barNo(p) : mmss(p)); }
   function goBar() { if (!S.score) return; var n = parseInt(prompt('Go to bar (1 to ' + S.score.measures.length + ')', barNo(Math.max(0, P.time()))), 10); if (n > 0) { P.seek(barStart(Math.min(n, S.score.measures.length))); if (!P.playing) from = P.pos; } }
-  $('barBack').onclick = function () { step(-1); }; $('barFwd').onclick = function () { step(1); }; $('again').onclick = again; $('pin').onclick = pin; $('where').onclick = goBar;
+  $('again').onclick = again; $('pin').onclick = pin; $('where').onclick = goBar;
   function closeOpts() { $('opts').hidden = true; $('optBtn').setAttribute('aria-expanded', 'false'); }
   $('optBtn').onclick = function () { var h = $('opts').hidden; $('opts').hidden = !h; this.setAttribute('aria-expanded', String(h)); };
-  ['key', 'ts', 'grid'].forEach(function (i) { $(i).onchange = function () { if (S.score) build(); }; }); $('names').onchange = function () { drawSheet(); dirty = true; }; $('colors').onchange = function () { $('sheet').classList.toggle('fing', byFinger()); drawSheet(); drawMap(); dirty = true; };
+  ['key', 'ts', 'grid'].forEach(function (i) { $(i).onchange = function () { if (S.score) build(); }; }); $('names').onchange = function () { drawSheet(); dirty = true; }; $('colors').onchange = function () { $('sheet').classList.toggle('fing', byFinger()); document.body.classList.toggle('fing', byFinger()); drawSheet(); drawMap(); dirty = true; };
   $('half').onclick = function () { if (S.score) { S.bpm = S.score.bpm / 2; build(); } }; $('dbl').onclick = function () { if (S.score) { S.bpm = S.score.bpm * 2; build(); } };
   $('shL').onclick = function () { S.shift--; if (S.score) build(); }; $('shR').onclick = function () { S.shift++; if (S.score) build(); };
   $('fall').oninput = function () { S.look = 3 / +this.value; dirty = true; }; $('vol').oninput = function () { P.setVol(+this.value); };
@@ -412,12 +416,17 @@
   $('recBtn').onclick = recAsk; if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('recBtn').hidden = true; /* phones cannot record their screen */ $('recYes').onclick = recGo; $('recNo').onclick = function () { recDone(); };
   $('openBtn').onclick = function () { $('file').click(); }; $('file').onchange = function () { var f = this.files[0]; this.value = ''; if (f) openFile(f); };
   ['dragenter', 'dragover'].forEach(function (n) { addEventListener(n, function (e) { e.preventDefault(); app.classList.add('over'); }); }); addEventListener('dragleave', function (e) { if (!e.relatedTarget) app.classList.remove('over'); }); addEventListener('drop', function (e) { e.preventDefault(); app.classList.remove('over'); var f = e.dataTransfer.files[0]; if (f) openFile(f); });
+  // a clicked button lets go of the keyboard, so Space and Enter never repeat it
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button'); if (b && e.detail > 0 && !rec) b.blur(); });
+  addEventListener('keyup', function (e) { if ((e.key === ' ' || e.key === 'Enter') && e.target.tagName === 'BUTTON' && !rec && !/SELECT|INPUT/.test(e.target.tagName)) e.preventDefault(); });
   addEventListener('keydown', function (e) {
     if (/SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return; var k = e.key;
     if (rec) { if (k === 'Escape') { e.preventDefault(); if (rec.mr) recStop(); else recDone(); } else if (rec.mr) e.preventDefault(); return; }
-    if (k === ' ') { if (e.target.tagName === 'BUTTON' && e.target.id !== 'play') return; e.preventDefault(); if (!e.repeat) toggle(); }
+    if (k === ' ') { e.preventDefault(); if (!e.repeat) toggle(); } /* Space is always play / pause, never the last button you clicked */
+    else if (k === 'Enter') { e.preventDefault(); if (!e.repeat) P.stop(); } /* Enter stops and goes back to the start */
+    else if (/^[1-9]$/.test(k)) { if (pins[+k - 1] != null) toPin(+k - 1); }
     else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); step(k === 'ArrowLeft' ? -1 : 1); }
-    else if (k === 'Backspace' || k === 'a' || k === 'A') { e.preventDefault(); again(); } else if (k === 'm' || k === 'M') pin(); else if (k === ',' || k === '.') toPin(k === ',' ? -1 : 1); else if (k === 'g' || k === 'G') goBar();
+    else if (k === 'Backspace' || k === 'a' || k === 'A') { e.preventDefault(); again(); } else if (k === 'm' || k === 'M') pin(); else if (k === 'g' || k === 'G') goBar();
     else if (k === '-' || k === '_') speed(-1); else if (k === '=' || k === '+') speed(1);
     else if (k === 'Home') P.stop(); else if (k === 'Escape') { closeOpts(); if (app.classList.contains('clean')) clean(false); }
     else if (k === 'c' || k === 'C') clean(!app.classList.contains('clean'));

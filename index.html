@@ -161,6 +161,10 @@ header{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(s
 /* the listening dot on the Wait button: it grows with the sound the microphone hears */
 #ear{width:8px;height:8px;border-radius:50%;background:#7be0a0;opacity:.45;transform:scale(calc(.8 + var(--lv,0) * 1.2));transition:transform .06s}
 #ear.on{opacity:1;box-shadow:0 0 0 calc(var(--lv,0) * 6px) rgba(123,224,160,.35)}
+/* colours by finger: the yellow and blue hand dots would look like fingers 3 and 5, so they go */
+body.fing [data-hand] i{display:none}
+/* marked bars: tap the name to jump there, × to remove it */
+.mk{display:inline-flex;align-items:center}.seg .mk .go{color:#ffce5a;padding:0 2px 0 10px}.seg .mk .x{padding:0 9px 0 4px;font-size:16px;opacity:.55}.seg .mk .x:hover{opacity:1}
 </style>
 <section id="bar" aria-label="Player">
 <button id="play" aria-label="Play" disabled></button>
@@ -170,7 +174,7 @@ header{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(s
 <div class="seg" role="group" aria-label="Sound"><button data-src="rec" aria-pressed="true">Recording</button><button data-src="piano" aria-pressed="false">Piano</button></div>
 <div class="seg" role="group" aria-label="Hands"><button data-hand="both" aria-pressed="true">Both</button><button data-hand="L" aria-pressed="false"><i style="background:#ffce5a"></i>Left</button><button data-hand="R" aria-pressed="false"><i style="background:#5cc1ff"></i>Right</button></div>
 <div class="seg" role="group" aria-label="Speed"><button id="slow" aria-label="Slower">−</button><output id="spd">1×</output><button id="fast" aria-label="Faster">+</button></div>
-<div class="seg" role="group" aria-label="Go to"><button id="barBack" aria-label="One bar back" title="One bar back (←)">‹</button><button id="again" aria-label="Back to where you pressed play" title="Back to where you last pressed play (Backspace)">↺</button><button id="barFwd" aria-label="One bar forward" title="One bar forward (→)">›</button><button id="pin" aria-label="Flag this spot" title="Flag this bar so you can jump back to it: tap the flag on the map (M, then , and . to jump)">⚑</button></div>
+<div class="seg" id="spots" role="group" aria-label="Practice spots"><button id="again" title="Back to where you last pressed Play (Backspace)">↺ Again</button><button id="pin" title="Mark this bar so you can jump back to it (M)">⚑ Mark</button></div>
 <div class="seg"><button id="loop" aria-pressed="false">Loop line</button></div>
 <div class="seg" role="group" aria-label="Practice"><button id="waitBtn" aria-pressed="false" title="Wait mode: the music waits until you play the right keys (W)">Wait<span id="ear" hidden aria-hidden="true"></span></button><button id="lvlBtn" title="Arrangement: 2 hands, Medium, Easy or Full">2 hands</button></div>
 </div>
