@@ -279,9 +279,9 @@
   }
   function keys(W) { var r = range(), m, n = 0, i = 0, k = {}; for (m = r[0]; m <= r[1]; m++) if (!BL[m % 12]) n++; var w = W / n, bw = w * 0.6; for (m = r[0]; m <= r[1]; m++) { if (BL[m % 12]) k[m] = { x: i * w - bw / 2, w: bw, b: 1 }; else { k[m] = { x: i * w, w: w }; i++; } } return k; }
   function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)) : g.rect(x, y, w, h); g.fill(); }
-  function drawRoll(t) {
-    var f = fit(cv), g = f.g, W = f.w, H = f.h; if (!W || !H) return; var K = keys(W), kh = Math.max(84, Math.min(150, H * 0.3)), fall = H - kh, pps = fall / S.look, m, lit = {}, names = $('names').value, fifths = S.score ? S.score.fifths : 0, i;
-    geo = { K: K, fall: fall, kh: kh, pps: pps, H: H }; g.fillStyle = '#131115'; g.fillRect(0, 0, W, H);
+  function drawRoll(t, tgt) { /* tgt: another canvas to draw on (the reel), else the one on screen */
+    var f = tgt || fit(cv), g = f.g, W = f.w, H = f.h; if (!W || !H) return; var K = keys(W), kh = Math.max(84, Math.min(150, H * 0.3)), fall = H - kh, pps = fall / S.look, m, lit = {}, names = $('names').value, fifths = S.score ? S.score.fifths : 0, i;
+    var gg = { K: K, fall: fall, kh: kh, pps: pps, H: H }; if (!tgt) geo = gg; g.fillStyle = '#131115'; g.fillRect(0, 0, W, H);
     for (m in K) if (K[m].b) { g.fillStyle = 'rgba(255,255,255,.028)'; g.fillRect(K[m].x, 0, K[m].w, fall); } else if (m % 12 === 0) { g.fillStyle = 'rgba(255,255,255,.13)'; g.fillRect(K[m].x, 0, 1, fall); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     if (S.score) { var bu = S.score.barUnits, b0 = Math.max(0, Math.floor(S.score.unitAt(t) / bu)); for (i = b0; i < S.score.measures.length; i++) { var y = fall - (S.score.timeAt(i * bu) - t) * pps; if (y < 0) break; if (y > fall) continue; g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, y, W, 1); g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 13px Figtree,system-ui,sans-serif'; g.textAlign = 'left'; g.fillText(i + 1, 6, y - 10); g.textAlign = 'center'; } }
@@ -299,11 +299,11 @@
       if (!solo && names !== 'off' && w > 11 && h > 12 && !off) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 14 : 13) + 'px Figtree,system-ui,sans-serif'; g.fillText(Score.label(n.midi, fifths, names).replace(/-?\d+$/, ''), x + w / 2, yb - Math.min(11, h / 2)); } g.globalAlpha = 1;
     }
     for (m in held) lit[m] = '#fff3';
-    if (byFinger() && W > 300) { /* finger key, top left: colours are fingers, not hands */ g.save(); g.globalAlpha = 0.9; g.font = '800 12px Figtree,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (var fi = 1; fi <= 5; fi++) { g.fillStyle = FING[fi]; rr(g, 10 + (fi - 1) * 22, 8, 18, 18, 5); g.fillStyle = '#131115'; g.fillText(fi, 19 + (fi - 1) * 22, 17.5); } g.fillStyle = '#9a939c'; g.textAlign = 'left'; g.font = '600 12px Figtree,system-ui,sans-serif'; g.fillText('fingers: 1 thumb … 5 little', 122, 17.5); g.restore(); }
+    if (byFinger() && W > 300) { /* finger key, top left: colours are fingers, not hands */ g.save(); g.globalAlpha = 0.9; g.font = '800 12px Figtree,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (var fi = 1; fi <= 5; fi++) { g.fillStyle = FING[fi]; rr(g, 10 + (fi - 1) * 22, 8, 18, 18, 5); g.fillStyle = '#131115'; g.fillText(fi, 19 + (fi - 1) * 22, 17.5); } if (W > 640) { g.fillStyle = '#9a939c'; g.textAlign = 'left'; g.font = '600 12px Figtree,system-ui,sans-serif'; g.fillText('fingers: 1 thumb … 5 little', 122, 17.5); } g.restore(); }
     for (m in K) if (!K[m].b) { g.fillStyle = lit[m] && held[m] == null ? lit[m] : held[m] ? '#d9d3cc' : '#faf8f3'; g.fillRect(K[m].x + 0.5, fall, K[m].w - 1, kh); if (m % 12 === 0 || (names !== 'off' && K[m].w > 26)) { g.fillStyle = lit[m] ? '#131115' : '#7b747c'; g.font = '700 13px Figtree,system-ui,sans-serif'; g.fillText(Score.label(+m, fifths, names === 'solfege' ? 'solfege' : 'letters').replace(/-?\d+$/, m % 12 === 0 && names !== 'solfege' ? '$&' : ''), K[m].x + K[m].w / 2, fall + kh - 14); } }
     for (m in K) if (K[m].b) { g.fillStyle = '#131115'; g.fillRect(K[m].x, fall, K[m].w, kh * 0.62); g.fillStyle = lit[m] && held[m] == null ? lit[m] : held[m] ? '#4a444c' : '#2a262c'; g.fillRect(K[m].x + 1.5, fall, K[m].w - 3, kh * 0.62 - 3); }
     g.fillStyle = css(document.documentElement).getPropertyValue('--x') || '#a3162b'; g.fillRect(0, fall - 4, W, 5);
-    if (window.Learn) Learn.overlay(g, geo, t, W);
+    if (window.Learn) Learn.overlay(g, gg, t, W);
     legend(g, W, act);
   }
   function keyAt(x, y) { if (!geo || y < geo.fall) return null; var h = null, m; for (m in geo.K) { var k = geo.K[m]; if (x >= k.x && x < k.x + k.w && (!k.b || y < geo.fall + geo.kh * 0.62)) { if (k.b) return +m; h = +m; } } return h; }
@@ -324,7 +324,7 @@
   var ICON = { play: '<svg viewBox="0 0 30 30"><path d="M8 4.5v21a1.5 1.5 0 0 0 2.300 1.250l16-10.500a1.500 1.500 0 0 0 0-2.500l-16-10.500A1.500 1.500 0 0 0 8 4.500z" fill="currentColor"/></svg>', pause: '<svg viewBox="0 0 30 30"><rect x="6" y="4" width="6.500" height="22" rx="1.500" fill="currentColor"/><rect x="17.500" y="4" width="6.500" height="22" rx="1.500" fill="currentColor"/></svg>' };
   function ready(v) { $('play').disabled = $('stop').disabled = !v; if (!v) { $('where').textContent = ''; } }
   function mmss(t) { t = Math.max(0, t); return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
-  function toggle() { if ($('play').disabled || rec) return; if (P.playing) { P.pause(); return; } from = P.pos >= P.dur - 0.05 ? 0 : P.pos; if (window.Learn && Learn.beforePlay()) return; P.play(); }
+  function toggle() { if ($('play').disabled || rec || reel) return; if (P.playing) { P.pause(); return; } from = P.pos >= P.dur - 0.05 ? 0 : P.pos; if (window.Learn && Learn.beforePlay()) return; P.play(); }
   function press(sel, v, key) { document.querySelectorAll(sel).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset[key] === v)); }); }
   function setSrc() { press('[data-src]', P.src, 'src'); document.querySelector('[data-src=rec]').disabled = !P.buf; }
   P.onstate = function (s) { if (rec && rec.on && !P.playing && s === 'pause') { rec.on = false; P.pos = P.dur; setTimeout(recStop, 2500); } /* stay on the last bar while the final chord rings */ $('play').innerHTML = P.playing || s === 'wait' ? ICON.pause : ICON.play; $('play').setAttribute('aria-label', P.playing ? 'Pause' : 'Play'); $('loop').setAttribute('aria-pressed', String(!!P.loop)); dirty = true; }; P.onstate('');
@@ -413,6 +413,55 @@
     var a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
     hint('Saved ' + name + size);
   }
+  // ================= reels: a 1080 × 1920 video for YouTube Shorts, TikTok and Instagram Reels =================
+  // The app draws it itself, so no screen sharing and full sharpness: the title on top, the falling notes and the
+  // keyboard (only the song's own keys) in the middle, room at the bottom for the apps' captions and buttons.
+  // A part or loop you picked becomes the reel; with none, the whole song. Always the app's own piano sound.
+  var reel = null;
+  function wrapText(g, s, maxW) { var words = s.split(' '), lines = [], cur = ''; words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }); if (cur) lines.push(cur); return lines; }
+  function reelHead(g, W, H) {
+    g.fillStyle = '#131115'; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (var i = 1; i <= 5; i++) { g.fillStyle = FING[i]; rr(g, 60 + (i - 1) * 14, 60 + (i % 2) * 6, 10, 32 - (i % 2) * 6, 3); }
+    g.font = '800 34px Figtree,system-ui,sans-serif'; g.fillStyle = '#ff8080'; g.fillText('ColorKeys', 140, 77); g.fillStyle = '#f4efe9'; g.fillText('Piano', 140 + g.measureText('ColorKeys ').width, 77);
+    var name = S.name.replace(/\((piano )?(cover|tutorial|version)[^)]*\)/ig, '').replace(/\s+/g, ' ').trim();
+    g.font = '800 56px Figtree,system-ui,sans-serif'; var lines = wrapText(g, name, W - 120); if (lines.length > 2) { g.font = '800 44px Figtree,system-ui,sans-serif'; lines = wrapText(g, name, W - 120).slice(0, 3); }
+    g.fillStyle = '#ffffff'; lines.forEach(function (l, j) { g.fillText(l, 60, 160 + j * 62); });
+    g.font = '600 30px Figtree,system-ui,sans-serif'; g.fillStyle = '#9a939c'; g.fillText('Piano tutorial  ·  2 hands' + (P.speed !== 1 ? '  ·  ' + Math.round(P.speed * 100) + '% speed' : ''), 60, 160 + lines.length * 62 + 6);
+  }
+  function reelFoot(g, W, H, F) { g.fillStyle = '#131115'; g.fillRect(0, H - F, W, F); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 28px Figtree,system-ui,sans-serif'; g.fillStyle = '#7b747c'; g.fillText('Learn it slowly on ColorKeys Piano', W / 2, H - F + 46); }
+  async function reelGo() {
+    if (rec || reel) return; if (!S.score || !S.notes.length || $('play').disabled) { hint('Open a song first'); return; }
+    if ($('waitBtn') && $('waitBtn').getAttribute('aria-pressed') === 'true') { hint('Turn Wait off first: a reel plays by itself'); return; }
+    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { hint('This browser cannot record a reel'); return; }
+    var W = 1080, H = 1920, HEAD = 330, FOOT = 300, c = document.createElement('canvas'), g = c.getContext('2d'), rc = document.createElement('canvas'); c.width = W; c.height = H; rc.width = W; rc.height = H - HEAD - FOOT;
+    var rg = rc.getContext('2d'), first = S.notes.reduce(function (a, n) { return Math.min(a, n.t0); }, P.dur), last = S.notes.reduce(function (a, n) { return Math.max(a, n.t1); }, 0);
+    var a = P.loop ? P.loop[0] : Math.max(0, first - 1.2), b = P.loop ? P.loop[1] : Math.min(P.dur, last + 0.5), keep = P.loop;
+    if (P.playing) P.pause(); P.loop = null; P.onstate('loop'); if (P.src === 'rec') { P.src = 'piano'; setSrc(); } P.seek(a);
+    var type = recType(), stream = c.captureStream(60), mr; stream.addTrack(P.stream().getAudioTracks()[0]);
+    try { mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 16000000, audioBitsPerSecond: 320000 }); } catch (e) { hint('This browser cannot record a reel'); return; }
+    reel = { mr: mr, chunks: [], type: mr.mimeType || type, b: b, keep: keep, done: false };
+    mr.ondataavailable = function (e) { if (e.data && e.data.size && reel) reel.chunks.push(e.data); };
+    mr.onstop = reelSave;
+    (function frame() {
+      if (!reel) return; var t = P.playing ? P.time() : P.pos;
+      reelHead(g, W, HEAD); rg.setTransform(2, 0, 0, 2, 0, 0); drawRoll(t, { g: rg, w: rc.width / 2, h: rc.height / 2 }); /* drawn as on a phone screen: big, readable notes */ g.drawImage(rc, 0, HEAD); reelFoot(g, W, H, FOOT);
+      if (!reel.done && reel.started && (t >= reel.b + 1 || !P.playing)) { reel.done = true; if (P.playing) P.pause(); setTimeout(reelStop, 400); }
+      requestAnimationFrame(frame);
+    })();
+    mr.start(1000); app.classList.add('reeling'); $('reelBtn').setAttribute('aria-pressed', 'true');
+    hint((keep ? 'Recording this part as a reel' : 'Recording the whole song as a reel (tip: pick a part first for a short one)') + '. Keep this tab in front. Esc stops');
+    await wait(700); if (!reel) return; reel.started = true; P.play();
+  }
+  function reelStop() { if (reel && reel.mr.state !== 'inactive') reel.mr.stop(); }
+  async function reelSave() {
+    var r = reel; reel = null; app.classList.remove('reeling'); $('reelBtn').setAttribute('aria-pressed', 'false'); if (!r) return; P.loop = r.keep; P.onstate('loop');
+    if (!r.chunks.length) return; var blob = new Blob(r.chunks, { type: r.type.split(';')[0] });
+    var name = 'ColorKeys reel - ' + (S.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'song') + (/mp4/.test(r.type) ? '.mp4' : '.webm'), size = ' (' + Math.round(blob.size / 1e6) + ' MB)';
+    try { if (typeof claude !== 'undefined' && claude.use) { var d = await claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); hint('Saved ' + name + size); return; } } } catch (e) {}
+    var el = document.createElement('a'), u = URL.createObjectURL(blob); el.href = u; el.download = name; document.body.appendChild(el); el.click(); el.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 120000);
+    hint('Saved ' + name + size);
+  }
+  $('reelBtn').onclick = reelGo;
   $('recBtn').onclick = recAsk; if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('recBtn').hidden = true; /* phones cannot record their screen */ $('recYes').onclick = recGo; $('recNo').onclick = function () { recDone(); };
   $('openBtn').onclick = function () { $('file').click(); }; $('file').onchange = function () { var f = this.files[0]; this.value = ''; if (f) openFile(f); };
   ['dragenter', 'dragover'].forEach(function (n) { addEventListener(n, function (e) { e.preventDefault(); app.classList.add('over'); }); }); addEventListener('dragleave', function (e) { if (!e.relatedTarget) app.classList.remove('over'); }); addEventListener('drop', function (e) { e.preventDefault(); app.classList.remove('over'); var f = e.dataTransfer.files[0]; if (f) openFile(f); });
@@ -421,6 +470,7 @@
   addEventListener('keyup', function (e) { if ((e.key === ' ' || e.key === 'Enter') && e.target.tagName === 'BUTTON' && !rec && !/SELECT|INPUT/.test(e.target.tagName)) e.preventDefault(); });
   addEventListener('keydown', function (e) {
     if (/SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return; var k = e.key;
+    if (reel) { e.preventDefault(); if (k === 'Escape') { reel.done = true; P.pause(); reelStop(); } return; }
     if (rec) { if (k === 'Escape') { e.preventDefault(); if (rec.mr) recStop(); else recDone(); } else if (rec.mr) e.preventDefault(); return; }
     if (k === ' ') { e.preventDefault(); if (!e.repeat) toggle(); } /* Space is always play / pause, never the last button you clicked */
     else if (k === 'Enter') { e.preventDefault(); if (!e.repeat) P.stop(); } /* Enter stops and goes back to the start */
@@ -430,7 +480,7 @@
     else if (k === '-' || k === '_') speed(-1); else if (k === '=' || k === '+') speed(1);
     else if (k === 'Home') P.stop(); else if (k === 'Escape') { closeOpts(); if (app.classList.contains('clean')) clean(false); }
     else if (k === 'c' || k === 'C') clean(!app.classList.contains('clean'));
-    else if (k === 'r' || k === 'R') recAsk();
+    else if (k === 'r' || k === 'R') recAsk(); else if (k === 'v' || k === 'V') reelGo();
   });
   $('save').onclick = async function () {
     var btn = this, sv = $('sheet').querySelectorAll('svg'), note = function (t) { btn.textContent = t; setTimeout(function () { btn.textContent = 'Save the sheet (SVG)'; }, 2200); }; if (!sv.length) return;
