@@ -181,9 +181,9 @@
     path(g, 11, 27, 36, 25, [7, 7, 12, 12]); g.fill(); g.stroke(); // palm over the finger roots
     g.restore();
   }
-  function legend(g, W, act) {
+  function legend(g, W, act, reel) {
     if (!byFinger() || !S.notes.length) return; var k = W < 560 ? 0.85 : 1, bw = 126, bh = 66;
-    g.save(); g.translate(W - (bw + 8) * k, 6); g.scale(k, k);
+    g.save(); g.translate(W - (bw + 8) * k - (reel ? 62 : 0), reel ? 14 : 6); g.scale(k, k); /* reel: away from the right edge, where TikTok and Shorts put their buttons */
     g.fillStyle = 'rgba(19,17,21,.85)'; path(g, 0, 0, bw, bh, 12); g.fill();
     hand(g, 6, 3, 'L', act.L); hand(g, 66, 3, 'R', act.R); g.restore();
   }
@@ -275,7 +275,7 @@
   function fit(c) { var d = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); } var g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return { g: g, w: w, h: h }; }
   function range() {
     if (S.range) return S.range; var a = 48, b = 83; if (S.notes.length) { a = 108; b = 21; S.notes.forEach(function (n) { a = Math.min(a, n.midi); b = Math.max(b, n.midi); }); }
-    var lo = Math.max(21, a - 2), hi = Math.min(108, b + 2); while (hi - lo < 35) { if (lo > 21) lo--; if (hi < 108) hi++; } if (BL[lo % 12]) lo--; if (BL[hi % 12]) hi++; return S.range = [lo, hi];
+    var lo = Math.max(21, a - 2), hi = Math.min(108, b + 2); while (hi - lo < SPAN) { if (lo > 21) lo--; if (hi < 108) hi++; } if (BL[lo % 12]) lo--; if (BL[hi % 12]) hi++; return S.range = [lo, hi];
   }
   function keys(W) { var r = range(), m, n = 0, i = 0, k = {}; for (m = r[0]; m <= r[1]; m++) if (!BL[m % 12]) n++; var w = W / n, bw = w * 0.6; for (m = r[0]; m <= r[1]; m++) { if (BL[m % 12]) k[m] = { x: i * w - bw / 2, w: bw, b: 1 }; else { k[m] = { x: i * w, w: w }; i++; } } return k; }
   function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)) : g.rect(x, y, w, h); g.fill(); }
@@ -285,26 +285,28 @@
     for (m in K) if (K[m].b) { g.fillStyle = 'rgba(255,255,255,.028)'; g.fillRect(K[m].x, 0, K[m].w, fall); } else if (m % 12 === 0) { g.fillStyle = 'rgba(255,255,255,.13)'; g.fillRect(K[m].x, 0, 1, fall); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     if (S.score) { var bu = S.score.barUnits, b0 = Math.max(0, Math.floor(S.score.unitAt(t) / bu)); for (i = b0; i < S.score.measures.length; i++) { var y = fall - (S.score.timeAt(i * bu) - t) * pps; if (y < 0) break; if (y > fall) continue; g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, y, W, 1); g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '600 13px Figtree,system-ui,sans-serif'; g.textAlign = 'left'; g.fillText(i + 1, 6, y - 10); g.textAlign = 'center'; } }
-    var act = { R: {}, L: {} }, N = S.notes; if (N.length && N[0].room == null) { var nx = {}; for (i = N.length - 1; i >= 0; i--) { N[i].room = (nx[N[i].midi] || 1e9) - N[i].t0; nx[N[i].midi] = N[i].t0; } }
+    var act = { R: {}, L: {} }, glow = [], N = S.notes; if (N.length && N[0].room == null) { var nx = {}; for (i = N.length - 1; i >= 0; i--) { N[i].room = (nx[N[i].midi] || 1e9) - N[i].t0; nx[N[i].midi] = N[i].t0; } }
     // black-key notes on screen, so a white-key note next to one at the same time can step aside instead of being covered
     var blk = {}; for (i = 0; i < N.length; i++) { var bn = N[i]; if (bn.t0 > t + S.look) break; if (bn.t1 < t && bn.t0 + 0.2 < t) continue; if (BL[bn.midi % 12]) (blk[bn.midi] = blk[bn.midi] || []).push(bn); }
     function besideBlack(m, n) { var l = blk[m]; if (!l) return false; for (var j = 0; j < l.length; j++) if (l[j].t0 < n.t1 + 0.02 && n.t0 < l[j].t1 + 0.02) return true; return false; }
     for (i = 0; i < N.length; i++) {
       var n = N[i]; if (n.t0 > t + S.look) break; if (n.t1 < t && n.t0 + 0.2 < t) continue; var k = K[n.midi]; if (!k) continue; var off = P.hand !== 'both' && n.h !== P.hand, yb = Math.min(fall, fall - (n.t0 - t) * pps), yt = fall - (n.t1 - t) * pps, h = Math.max(4, yb - yt - 1.5, Math.min(17, n.room * pps - 3) - Math.max(0, (t - n.t0) * pps)), x = k.x + (k.b ? 0 : k.w * 0.1), w = k.b ? k.w : k.w * 0.8, hit = n.t0 <= t && t < n.t1, col = fcol(n), tc = ftxt(n);
       if (!k.b) { var lb = BL[(n.midi + 11) % 12] && besideBlack(n.midi - 1, n), rb = BL[(n.midi + 1) % 12] && besideBlack(n.midi + 1, n), xl = k.x + k.w * (lb ? 0.3 : 0.1) + (lb ? 2 : 0), xr = k.x + k.w * (rb ? 0.7 : 0.9) - (rb ? 2 : 0); x = xl; w = xr - xl; }
-      g.globalAlpha = off ? 0.16 : 1; g.fillStyle = hit ? '#fff' : col; rr(g, x, yb - h, w, h, 6); if (hit) { g.fillStyle = col; rr(g, x + 2, yb - h + 2, w - 4, h - 2, 5); if (!off) { lit[n.midi] = col; if (n.f) act[n.h === 'L' ? 'L' : 'R'][n.f] = 1; } }
+      g.globalAlpha = off ? 0.16 : 1; g.fillStyle = hit ? '#fff' : col; rr(g, x, yb - h, w, h, 6); if (hit) { g.fillStyle = col; rr(g, x + 2, yb - h + 2, w - 4, h - 2, 5); if (!off) { lit[n.midi] = col; glow.push([k, col]); if (n.f) act[n.h === 'L' ? 'L' : 'R'][n.f] = 1; } }
       var both = names !== 'off' && h > 34, solo = n.f && byFinger() && !off && w > 11 && h > 12 && names !== 'off' && !both; /* too short for two labels: the finger number goes first, then the note */
       if (solo) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 13 : 11) + 'px Figtree,system-ui,sans-serif'; g.fillText(w > 26 ? n.f + ' ' + Score.label(n.midi, fifths, names).replace(/-?\d+$/, '') : String(n.f), x + w / 2, yb - Math.min(11, h / 2)); }
       else if (n.f && byFinger() && !off && w > 11 && h > (names !== 'off' ? 34 : 14)) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 13 : 11) + 'px Figtree,system-ui,sans-serif'; g.fillText(n.f, x + w / 2, yb - h + 10); }
       if (!solo && names !== 'off' && w > 11 && h > 12 && !off) { g.fillStyle = tc; g.font = '800 ' + (w > 22 ? 14 : 13) + 'px Figtree,system-ui,sans-serif'; g.fillText(Score.label(n.midi, fifths, names).replace(/-?\d+$/, ''), x + w / 2, yb - Math.min(11, h / 2)); } g.globalAlpha = 1;
     }
     for (m in held) lit[m] = '#fff3';
-    if (byFinger() && W > 300) { /* finger key, top left: colours are fingers, not hands */ g.save(); g.globalAlpha = 0.9; g.font = '800 12px Figtree,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (var fi = 1; fi <= 5; fi++) { g.fillStyle = FING[fi]; rr(g, 10 + (fi - 1) * 22, 8, 18, 18, 5); g.fillStyle = '#131115'; g.fillText(fi, 19 + (fi - 1) * 22, 17.5); } if (W > 640) { g.fillStyle = '#9a939c'; g.textAlign = 'left'; g.font = '600 12px Figtree,system-ui,sans-serif'; g.fillText('fingers: 1 thumb … 5 little', 122, 17.5); } g.restore(); }
+    var RL = tgt && tgt.reel, fx = RL ? 36 : 10, fy = RL ? 14 : 8; /* a reel keeps both keys inside the phone's safe zone, clear of the app buttons at the edges */
+    if (byFinger() && W > 300) { /* finger key, top left: colours are fingers, not hands */ g.save(); if (RL) { g.fillStyle = 'rgba(19,17,21,.94)'; rr(g, fx - 5, fy - 5, 5 * 22 + 6, 28, 9); } g.globalAlpha = RL ? 1 : 0.9; g.font = '800 12px Figtree,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (var fi = 1; fi <= 5; fi++) { g.fillStyle = FING[fi]; rr(g, fx + (fi - 1) * 22, fy, 18, 18, 5); g.fillStyle = '#131115'; g.fillText(fi, fx + 9 + (fi - 1) * 22, fy + 9.5); } if (W > 640) { g.fillStyle = '#9a939c'; g.textAlign = 'left'; g.font = '600 12px Figtree,system-ui,sans-serif'; g.fillText('fingers: 1 thumb … 5 little', 122, 17.5); } g.restore(); }
     for (m in K) if (!K[m].b) { g.fillStyle = lit[m] && held[m] == null ? lit[m] : held[m] ? '#d9d3cc' : '#faf8f3'; g.fillRect(K[m].x + 0.5, fall, K[m].w - 1, kh); if (m % 12 === 0 || (names !== 'off' && K[m].w > 26)) { g.fillStyle = lit[m] ? '#131115' : '#7b747c'; g.font = '700 13px Figtree,system-ui,sans-serif'; g.fillText(Score.label(+m, fifths, names === 'solfege' ? 'solfege' : 'letters').replace(/-?\d+$/, m % 12 === 0 && names !== 'solfege' ? '$&' : ''), K[m].x + K[m].w / 2, fall + kh - 14); } }
     for (m in K) if (K[m].b) { g.fillStyle = '#131115'; g.fillRect(K[m].x, fall, K[m].w, kh * 0.62); g.fillStyle = lit[m] && held[m] == null ? lit[m] : held[m] ? '#4a444c' : '#2a262c'; g.fillRect(K[m].x + 1.5, fall, K[m].w - 3, kh * 0.62 - 3); }
+    glow.forEach(function (q) { g.save(); g.shadowColor = q[1]; g.shadowBlur = RL ? 26 : 16; g.globalAlpha = 0.9; g.fillStyle = q[1]; g.fillRect(q[0].x + 2, fall - 7, q[0].w - 4, 7); g.restore(); }); /* a pressed key glows in its finger colour */
     g.fillStyle = css(document.documentElement).getPropertyValue('--x') || '#a3162b'; g.fillRect(0, fall - 4, W, 5);
     if (window.Learn) Learn.overlay(g, gg, t, W);
-    legend(g, W, act);
+    legend(g, W, act, RL);
   }
   function keyAt(x, y) { if (!geo || y < geo.fall) return null; var h = null, m; for (m in geo.K) { var k = geo.K[m]; if (x >= k.x && x < k.x + k.w && (!k.b || y < geo.fall + geo.kh * 0.62)) { if (k.b) return +m; h = +m; } } return h; }
   var drag = null;
@@ -417,16 +419,56 @@
   // The app draws it itself, so no screen sharing and full sharpness: the title on top, the falling notes and the
   // keyboard (only the song's own keys) in the middle, room at the bottom for the apps' captions and buttons.
   // A part or loop you picked becomes the reel; with none, the whole song. Always the app's own piano sound.
-  var reel = null;
+  var reel = null, SPAN = 24; /* a reel shows at least 2 octaves: big notes on a phone */
   function wrapText(g, s, maxW) { var words = s.split(' '), lines = [], cur = ''; words.forEach(function (w) { var t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }); if (cur) lines.push(cur); return lines; }
-  function reelHead(g, W, H) {
-    g.fillStyle = '#131115'; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.textBaseline = 'middle';
+  /* Shorts formats: a hook from the very first frame, a label (Part 1/2, Level, 50% speed), an end card that gives a reason to follow.
+     {s} in a hook becomes the clip's length in seconds. */
+  var SHORTS = {
+    plain: {},
+    learn: { hook: 'LEARN THIS IN {s} SECONDS', end: 'FOLLOW FOR MORE SONGS' },
+    rh: { hand: 'R', hook: 'LEARN THE MELODY', tag: 'PART 1/2  ·  RIGHT HAND', end: 'FOLLOW FOR PART 2' },
+    lh: { hand: 'L', hook: 'NOW THE LEFT HAND', tag: 'PART 2/2  ·  LEFT HAND', end: 'NOW TRY BOTH HANDS!' },
+    slow: { speed: 0.5, hook: 'SLOW & EASY', tag: '50% SPEED', end: 'FOLLOW FOR THE FULL SONG' },
+    guess: { guess: true, end: 'FOLLOW FOR MORE' },
+    level: { level: true, hook: 'WHICH LEVEL ARE YOU?', end: 'COMMENT YOUR LEVEL' }
+  };
+  var LVLTAG = { easy: 'LEVEL 1: EASY', medium: 'LEVEL 2: MEDIUM', two: 'LEVEL 3: PRO', full: 'LEVEL 3: PRO' };
+  function shortOpt(o) {
+    o = Object.assign({}, SHORTS[(o && o.format) || ($('reelFmt') && $('reelFmt').value) || 'plain'] || {}, o || {});
+    if (o.level && !o.tag && window.Learn) o.tag = LVLTAG[Learn.level()] || '';
+    if (o.theme == null && /christmas|xmas|jingle|carol|silent night|santa|snow|noel|deck the halls|merry|herald|god rest|joy to the world/i.test(S.name)) o.theme = 'xmas';
+    return o;
+  }
+  function songName() { return S.name.replace(/\((piano )?(cover|tutorial|version)[^)]*\)/ig, '').replace(/\s+/g, ' ').trim(); }
+  function fitFont(g, txt, maxW, big, small, weight) { var px = big; do { g.font = weight + ' ' + px + 'px Figtree,system-ui,sans-serif'; if (g.measureText(txt).width <= maxW) break; px -= 2; } while (px > small); return px; }
+  function reelHead(g, W, H, t, o, a, b) {
+    o = o || {}; g.fillStyle = '#131115'; g.fillRect(0, 0, W, H); g.textAlign = 'left'; g.textBaseline = 'middle';
     for (var i = 1; i <= 5; i++) { g.fillStyle = FING[i]; rr(g, 60 + (i - 1) * 14, 60 + (i % 2) * 6, 10, 32 - (i % 2) * 6, 3); }
     g.font = '800 34px Figtree,system-ui,sans-serif'; g.fillStyle = '#ff8080'; g.fillText('ColorKeys', 140, 77); g.fillStyle = '#f4efe9'; g.fillText('Piano', 140 + g.measureText('ColorKeys ').width, 77);
-    var name = S.name.replace(/\((piano )?(cover|tutorial|version)[^)]*\)/ig, '').replace(/\s+/g, ' ').trim();
-    g.font = '800 56px Figtree,system-ui,sans-serif'; var lines = wrapText(g, name, W - 120); if (lines.length > 2) { g.font = '800 44px Figtree,system-ui,sans-serif'; lines = wrapText(g, name, W - 120).slice(0, 3); }
-    g.fillStyle = '#ffffff'; lines.forEach(function (l, j) { g.fillText(l, 60, 160 + j * 62); });
-    g.font = '600 30px Figtree,system-ui,sans-serif'; g.fillStyle = '#9a939c'; g.fillText('Piano tutorial  ·  2 hands' + (P.speed !== 1 ? '  ·  ' + Math.round(P.speed * 100) + '% speed' : ''), 60, 160 + lines.length * 62 + 6);
+    var name = songName(), secs = a != null && b != null ? Math.max(5, Math.round((b - a) / (P.speed || 1) / 5) * 5) : 30;
+    var reveal = o.guess && t != null && b != null && t >= b - 4 * (P.speed || 1), hook = o.guess ? (reveal ? name : 'GUESS THE SONG?') : o.hook ? o.hook.replace('{s}', secs) : '';
+    if (hook) {
+      g.textAlign = 'center'; fitFont(g, hook, W - 120, 84, 46, 900); g.fillStyle = reveal ? '#ffffff' : '#ffd84d'; g.fillText(hook, W / 2, 168);
+      var sub = o.guess ? (reveal ? 'Did you get it right?' : 'Comment your answer before it ends!') : name + (o.tag ? '' : '  ·  piano');
+      fitFont(g, sub, W - 140, 38, 26, 600); g.fillStyle = '#d9d3cc'; g.fillText(sub, W / 2, 236);
+      if (o.tag) { g.font = '800 30px Figtree,system-ui,sans-serif'; var tw = g.measureText(o.tag).width + 56; g.fillStyle = '#ffd84d'; rr(g, (W - tw) / 2, 268, tw, 46, 23); g.fillStyle = '#131115'; g.fillText(o.tag, W / 2, 292); }
+    } else {
+      g.font = '800 56px Figtree,system-ui,sans-serif'; var lines = wrapText(g, name, W - 120); if (lines.length > 2) { g.font = '800 44px Figtree,system-ui,sans-serif'; lines = wrapText(g, name, W - 120).slice(0, 3); }
+      g.fillStyle = '#ffffff'; lines.forEach(function (l, j) { g.fillText(l, 60, 160 + j * 62); });
+      g.font = '600 30px Figtree,system-ui,sans-serif'; g.fillStyle = '#9a939c'; g.fillText(o.tag || 'Piano tutorial  ·  2 hands' + (P.speed !== 1 ? '  ·  ' + Math.round(P.speed * 100) + '% speed' : ''), 60, 160 + lines.length * 62 + 6);
+    }
+    if (t != null && a != null && b > a) { var f = Math.max(0, Math.min(1, (t - a) / (b - a))); g.fillStyle = 'rgba(255,255,255,.12)'; rr(g, 60, H - 12, W - 120, 6, 3); if (f > 0) { g.fillStyle = '#ff8080'; rr(g, 60, H - 12, Math.max(6, (W - 120) * f), 6, 3); } } /* progress: people stay when they see the end is near */
+  }
+  function reelEnd(g, W, y0, h, t, o, b) { /* the last 2.5 s: a reason to follow */
+    var q = P.speed || 1; if (!o || !o.end || t == null || b == null || t < b - 2.5 * q) return; var k = Math.min(1, (t - (b - 2.5 * q)) / (0.3 * q)), /* in seconds of video, also when slowed down */ y = y0 + h * 0.32;
+    g.save(); g.globalAlpha = k; g.fillStyle = 'rgba(19,17,21,.9)'; rr(g, 70, y, W - 140, 230, 34); g.textAlign = 'center'; g.textBaseline = 'middle';
+    fitFont(g, o.end, W - 220, 76, 44, 900); g.fillStyle = '#ffd84d'; g.fillText(o.end, W / 2, y + 92);
+    g.font = '700 34px Figtree,system-ui,sans-serif'; g.fillStyle = '#f4efe9'; g.fillText(o.end2 || 'A new piano song every day', W / 2, y + 164); g.restore();
+  }
+  function snow(g, W, H, t) { g.save(); g.fillStyle = '#ffffff'; for (var i = 0; i < 70; i++) { var sp = 38 + (i % 5) * 14, x = ((i * 137.5) % W) + Math.sin(t * 0.9 + i) * 18, y = ((i * 263) % H + t * sp) % H; g.globalAlpha = 0.18 + (i % 3) * 0.08; g.beginPath(); g.arc(x, y, 2 + (i % 3), 0, 7); g.fill(); } g.restore(); }
+  function reelFrame(g, W, H, HEAD, FOOT, t, o, a, b, v, rc) {
+    reelHead(g, W, HEAD, t, o, a, b); v.rg.setTransform(2, 0, 0, 2, 0, 0); drawRoll(t, { g: v.rg, w: rc.width / 2, h: rc.height / 2, reel: true }); g.drawImage(rc, 0, HEAD); reelFoot(g, W, H, FOOT);
+    if (o.theme === 'xmas') snow(g, W, H, t); reelEnd(g, W, HEAD, rc.height, t, o, b);
   }
   function reelFoot(g, W, H, F) { g.fillStyle = '#131115'; g.fillRect(0, H - F, W, F); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 28px Figtree,system-ui,sans-serif'; g.fillStyle = '#7b747c'; g.fillText('Learn it slowly on ColorKeys Piano', W / 2, H - F + 46); }
   // ================= the 16:9 video, also drawn by the app (no screen sharing, nothing to film) =================
@@ -443,7 +485,7 @@
     var so = document.querySelector('.song'); if (so.offsetParent) { r = lr(so); g.fillStyle = getComputedStyle(so).borderLeftColor; g.fillRect(r.x, r.y, 1, r.h); }
     ['title', 'sub'].forEach(function (id) { var e = $(id); if (!e.offsetParent) return; var q = lr(e), c = getComputedStyle(e); g.font = font(c); g.fillStyle = c.color; g.fillText(e.textContent, q.x, q.y + q.h / 2); });
     var sh = $('sheet'), sr = lr(sh); g.save(); g.fillStyle = '#ffffff'; rr(g, sr.x, sr.y, sr.w, sr.h, 14); g.beginPath(); g.rect(sr.x, sr.y, sr.w, sr.h); g.clip();
-    sh.querySelectorAll('.sys svg').forEach(function (sv) { var q = lr(sv); if (q.y > sr.y + sr.h || q.y + q.h < sr.y) return; var im = v.imgs.get(sv); if (!im) { im = svgImg(sv); v.imgs.set(sv, im); } if (im.complete && im.naturalWidth) g.drawImage(im, q.x, q.y, q.w, q.h); });
+    sh.querySelectorAll('.sys svg').forEach(function (sv) { var q = lr(sv); if (q.y > sr.y + sr.h || q.y + q.h < sr.y) return; var im = v.imgs.get(sv); if (!im) { im = svgImg(sv); v.imgs.set(sv, im); } if (im.complete && im.naturalWidth) g.drawImage(im, q.x, q.y, q.w, q.h); else v.wait = im; });
     g.strokeStyle = '#a3162b'; g.lineWidth = 2.5; g.shadowColor = '#a3162b'; g.shadowBlur = 6;
     S.lit.forEach(function (p) { p.els.forEach(function (e) { var q = lr(e); if (!q.w || q.w > 40 || q.h > 40) return; g.beginPath(); g.ellipse(q.x + q.w / 2, q.y + q.h / 2, q.w / 2 + 3, q.h / 2 + 3, 0, 0, 7); g.stroke(); }); });
     g.shadowBlur = 0; var ph = $('ph'); if (ph.style.display !== 'none') { var q2 = lr(ph); g.globalAlpha = 0.75; g.fillStyle = '#a3162b'; rr(g, q2.x, q2.y, q2.w, q2.h, 2); g.globalAlpha = 1; }
@@ -460,20 +502,22 @@
     var isReel = kind === 'reel'; if (!isReel && innerWidth < 900) { hint('Use a computer (or a wider window) for the YouTube video, or make a Reel'); return; }
     var W = isReel ? 1080 : 1920, H = isReel ? 1920 : 1080, HEAD = 330, FOOT = 300, c = document.createElement('canvas'), g = c.getContext('2d'), rc = document.createElement('canvas'); c.width = W; c.height = H;
     var v = { k: 1, rc: rc, rg: rc.getContext('2d'), imgs: new Map(), brand: null }; if (isReel) { rc.width = W; rc.height = H - HEAD - FOOT; }
+    var o = isReel ? shortOpt() : {}, was = { hand: P.hand, speed: P.speed }; if (o.hand) P.hand = o.hand; if (o.speed) P.speed = o.speed;
     var first = S.notes.reduce(function (a, n) { return Math.min(a, n.t0); }, P.dur), last = S.notes.reduce(function (a, n) { return Math.max(a, n.t1); }, 0), keep = P.loop, part = isReel && P.loop;
-    var a = part ? P.loop[0] : Math.max(0, first - 1.5), b = part ? P.loop[1] : Math.min(P.dur, last + 0.5);
+    var a = part ? P.loop[0] : Math.max(0, first - (isReel ? 0.12 : 1.5)), b = part ? P.loop[1] : Math.min(P.dur, last + 0.5);
+    if (isReel) { var fn = S.notes.reduce(function (x, n) { return n.t0 >= a - 0.01 && n.t0 < b && (P.hand === 'both' || n.h === P.hand) ? Math.min(x, n.t0) : x; }, b); if (fn < b && fn - a > 0.2) a = fn - 0.12; }
     if (P.playing) P.pause(); P.loop = null; P.onstate('loop'); if (P.src === 'rec') { P.src = 'piano'; setSrc(); }
     if (!isReel) { v.k = Math.min(innerWidth / 1920, innerHeight / 1080); app.classList.add('clean', 'rec'); app.style.cssText = 'position:fixed;left:0;top:0;width:1920px;height:1080px;min-height:0;transform:scale(' + v.k + ');transform-origin:0 0;z-index:40'; await wait(900); }
-    if (isReel) { var lo = 108, hi = 21; S.notes.forEach(function (n) { if (n.t1 > a && n.t0 < b) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } }); if (lo <= hi) { lo = Math.max(21, lo - 2); hi = Math.min(108, hi + 2); while (hi - lo < 35) { if (lo > 21) lo--; if (hi < 108) hi++; } if (BL[lo % 12]) lo--; if (BL[hi % 12]) hi++; S.range = [lo, hi]; } } /* a reel shows only the keys this clip uses: bigger notes, finger numbers readable on a phone */
+    if (isReel) { var lo = 108, hi = 21; S.notes.forEach(function (n) { if (n.t1 > a && n.t0 < b && (P.hand === 'both' || n.h === P.hand)) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } }); if (lo <= hi) { lo = Math.max(21, lo - 2); hi = Math.min(108, hi + 2); while (hi - lo < SPAN) { if (lo > 21) lo--; if (hi < 108) hi++; } if (BL[lo % 12]) lo--; if (BL[hi % 12]) hi++; S.range = [lo, hi]; } } /* a reel shows only the keys this clip uses: bigger notes, finger numbers readable on a phone */
     P.seek(a); dirty = true;
     var type = recType(), stream = c.captureStream(60), mr; stream.addTrack(P.stream().getAudioTracks()[0]);
     try { mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: isReel ? 16000000 : 20000000, audioBitsPerSecond: 320000 }); } catch (e) { movieEnd(); hint('This browser cannot make videos'); return; }
-    reel = { mr: mr, chunks: [], type: mr.mimeType || type, b: b, keep: keep, done: false, kind: kind };
+    reel = { mr: mr, chunks: [], type: mr.mimeType || type, b: b, keep: keep, done: false, kind: kind, was: was };
     mr.ondataavailable = function (e) { if (e.data && e.data.size && reel) reel.chunks.push(e.data); };
     mr.onstop = reelSave;
     (function frame() {
       if (!reel) return; var t = P.playing ? P.time() : P.pos;
-      if (isReel) { reelHead(g, W, HEAD); v.rg.setTransform(2, 0, 0, 2, 0, 0); drawRoll(t, { g: v.rg, w: rc.width / 2, h: rc.height / 2 }); /* drawn as on a phone screen: big, readable notes */ g.drawImage(rc, 0, HEAD); reelFoot(g, W, H, FOOT); }
+      if (isReel) reelFrame(g, W, H, HEAD, FOOT, t, o, a, b, v, rc); /* drawn as on a phone screen: big, readable notes */
       else paintWide(g, t, v);
       if (!reel.done && reel.started && (t >= reel.b + (isReel ? 1 : 2.5) || !P.playing)) { reel.done = true; if (P.playing) P.pause(); setTimeout(reelStop, isReel ? 400 : 1500); }
       requestAnimationFrame(frame);
@@ -482,10 +526,58 @@
     hint((isReel ? (part ? 'Making a reel of this part' : 'Making a reel of the whole song (tip: pick a part first for a short one)') : 'Making the YouTube video of the whole song') + '. Keep this tab in front. Esc stops');
     await wait(isReel ? 700 : 1500); if (!reel) return; reel.started = true; P.play();
   }
+  /* movieFile: the same video as movieGo, but drawn frame by frame and encoded with WebCodecs, never filmed in real time,
+     so a covered or busy window cannot drop frames. Returns raw H.264 (Annex B); movieSound records the matching piano sound. */
+  async function movieFile(kind, opt) {
+    var fps = (opt && opt.fps) || 60, isReel = kind === 'reel'; opt = isReel ? shortOpt(opt) : (opt || {});
+    var was = { hand: P.hand, speed: P.speed }; if (opt.hand) P.hand = opt.hand; if (opt.speed) P.speed = opt.speed;
+    var W = isReel ? 1080 : 1920, H = isReel ? 1920 : 1080, HEAD = 330, FOOT = 300, c = document.createElement('canvas'), g = c.getContext('2d'), rc = document.createElement('canvas'); c.width = W; c.height = H;
+    var v = { k: 1, rc: rc, rg: rc.getContext('2d'), imgs: new Map(), brand: null }; if (isReel) { rc.width = W; rc.height = H - HEAD - FOOT; }
+    var first = S.notes.reduce(function (x, n) { return Math.min(x, n.t0); }, P.dur), last = S.notes.reduce(function (x, n) { return Math.max(x, n.t1); }, 0);
+    var a = opt.a != null ? opt.a : Math.max(0, first - (isReel ? 0.12 : 1.5)), b = opt.b != null ? opt.b : Math.min(P.dur, last + 0.5) + (isReel ? 1 : 2.5);
+    if (isReel && opt.trim !== false) { var fn = S.notes.reduce(function (x, n) { return n.t0 >= a - 0.01 && n.t0 < b && (P.hand === 'both' || n.h === P.hand) ? Math.min(x, n.t0) : x; }, b); if (fn < b && fn - a > 0.2) a = fn - 0.12; } /* start on the music: no silent first second */
+    var bEnd = isReel ? b - 1 : b, sp = P.speed || 1;
+    if (P.playing) P.pause(); var keep = P.loop; P.loop = null; P.onstate('loop'); if (P.src === 'rec') { P.src = 'piano'; setSrc(); }
+    if (!isReel) { v.k = Math.min(innerWidth / 1920, innerHeight / 1080); app.classList.add('clean', 'rec'); app.style.cssText = 'position:fixed;left:0;top:0;width:1920px;height:1080px;min-height:0;transform:scale(' + v.k + ');transform-origin:0 0;z-index:40'; await wait(900); }
+    if (isReel) { var lo = 108, hi = 21; S.notes.forEach(function (n) { if (n.t1 > a && n.t0 < b && (P.hand === 'both' || n.h === P.hand)) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } }); if (lo <= hi) { lo = Math.max(21, lo - 2); hi = Math.min(108, hi + 2); while (hi - lo < 35) { if (lo > 21) lo--; if (hi < 108) hi++; } if (BL[lo % 12]) lo--; if (BL[hi % 12]) hi++; S.range = [lo, hi]; } }
+    var chunks = [], err = null, enc = new VideoEncoder({ output: function (ch) { var u = new Uint8Array(ch.byteLength); ch.copyTo(u); chunks.push(u); }, error: function (e) { err = e; } });
+    enc.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: opt.bitrate || (isReel ? 12e6 : 14e6), framerate: fps, latencyMode: 'quality', avc: { format: 'annexb' } });
+    function ready(im) { return new Promise(function (r) { if (im.complete) return r(); im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); setTimeout(r, 1500); }); }
+    async function draw(t) {
+      P.seek(t); follow(t);
+      if (isReel) { reelFrame(g, W, H, HEAD, FOOT, t, opt, a, bEnd, v, rc); return; }
+      for (var tries = 0; tries < 3; tries++) { v.wait = null; paintWide(g, t, v); if (v.brand && !v.brand.complete) v.wait = v.brand; if (!v.wait) return; await ready(v.wait); }
+    }
+    var n = Math.ceil((b - a) / sp * fps), start = performance.now();
+    try {
+      for (var i = 0; i < n && !err; i++) {
+        await draw(a + i / fps * sp);
+        if (opt.peek && opt.peek.some(function (q) { return Math.abs(a + i / fps * sp - q) < 0.5 / fps * sp; })) (opt.shots = opt.shots || []).push(c.toDataURL('image/jpeg', 0.8)); /* test pictures of chosen moments */
+        var fr = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
+        while (enc.encodeQueueSize > 6) await wait(2);
+        if (i % 20 === 0) { await wait(0); if (opt.progress) opt.progress(i / n); }
+      }
+      await enc.flush();
+    } finally { try { enc.close(); } catch (e) {} movieEnd(); P.loop = keep; P.onstate('loop'); P.hand = was.hand; P.speed = was.speed; P.seek(a); }
+    return { video: new Blob(chunks, { type: 'video/h264' }), a: a, b: b, speed: sp, hand: opt.hand || 'both', opt: opt, shots: opt.shots || [], fps: fps, frames: n, secs: Math.round((performance.now() - start) / 1000), err: err ? String(err) : null };
+  }
+  /* the piano sound from a to b, recorded in real time (audio is never slowed by a covered window). lead = seconds of silence before a */
+  async function movieSound(a, b, opt) {
+    opt = opt || {}; var was = { hand: P.hand, speed: P.speed }; if (opt.hand) P.hand = opt.hand; if (opt.speed) P.speed = opt.speed;
+    if (P.playing) P.pause(); if (P.src === 'rec') { P.src = 'piano'; setSrc(); } var keep = P.loop; P.loop = null; P.seek(a);
+    var mr = new MediaRecorder(new MediaStream([P.stream().getAudioTracks()[0]]), { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 256000 }), ch = [], stopped = new Promise(function (r) { mr.onstop = r; });
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) ch.push(e.data); };
+    mr.start(1000); var t0 = performance.now(); await wait(400);
+    P.play(); while (!P.playing) await wait(5); var lead = (performance.now() - t0) / 1000 - (P.time() - a) / (P.speed || 1);
+    while (P.playing && P.time() < b) await wait(100);
+    if (P.playing) P.pause(); await wait(500); mr.stop(); await stopped; P.loop = keep; P.onstate('loop'); P.hand = was.hand; P.speed = was.speed;
+    return { audio: new Blob(ch, { type: 'audio/webm' }), lead: lead };
+  }
   function movieEnd() { S.range = null; app.style.cssText = ''; app.classList.remove('rec', 'clean'); $('reelBtn').setAttribute('aria-pressed', 'false'); $('recBtn').setAttribute('aria-pressed', 'false'); dirty = true; }
   function reelStop() { if (reel && reel.mr.state !== 'inactive') reel.mr.stop(); }
   async function reelSave() {
-    var r = reel; reel = null; movieEnd(); if (!r) return; P.loop = r.keep; P.onstate('loop');
+    var r = reel; reel = null; movieEnd(); if (!r) return; P.loop = r.keep; P.onstate('loop'); if (r.was) { P.hand = r.was.hand; P.speed = r.was.speed; spdText(); }
     if (!r.chunks.length) return; var blob = new Blob(r.chunks, { type: r.type.split(';')[0] });
     var name = (r.kind === 'reel' ? 'ColorKeys reel - ' : 'ColorKeys - ') + (S.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'song') + (/mp4/.test(r.type) ? '.mp4' : '.webm'), size = ' (' + Math.round(blob.size / 1e6) + ' MB)';
     try { if (typeof claude !== 'undefined' && claude.use) { var d = await claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); hint('Saved ' + name + size); return; } } } catch (e) {}
@@ -527,7 +619,7 @@
   var lastT = -1;
   (function frame() { requestAnimationFrame(frame); if (window.Learn) Learn.frame(); if (!P.playing && !dirty) return; dirty = false; var t = P.playing ? P.time() : P.pos; drawRoll(t); paintMap(t); follow(t); if (Math.abs(t - lastT) > 0.2 || !P.playing) { lastT = t; $('now').textContent = mmss(t); $('len').textContent = mmss(P.dur); mc.setAttribute('aria-valuemax', Math.round(P.dur)); mc.setAttribute('aria-valuenow', Math.round(t)); mc.setAttribute('aria-valuetext', mmss(t)); } })();
   var rw = 0, rz = 0; var sizeWatch = new ResizeObserver(function () { dirty = true; clearTimeout(rz); rz = setTimeout(function () { drawMap(); if ($('sheet').clientWidth + ':' + $('sheet').clientHeight !== rw) { rw = $('sheet').clientWidth + ':' + $('sheet').clientHeight; if (S.score) drawSheet(); dirty = true; } }, 120); }); sizeWatch.observe($('top')); sizeWatch.observe($('stage'));
-  window.__app = { S: S, P: P, open: openFile, build: build, hint: hint, held: function () { return held; }, redraw: function () { dirty = true; }, setSrc: setSrc, spdText: spdText, toggle: toggle, isRec: function () { return !!rec; } };
+  window.__app = { S: S, P: P, open: openFile, build: build, hint: hint, held: function () { return held; }, redraw: function () { dirty = true; }, setSrc: setSrc, spdText: spdText, toggle: toggle, isRec: function () { return !!rec; }, movieFile: movieFile, movieSound: movieSound, shorts: SHORTS, shortOpt: shortOpt };
 
   // pick up where you left off, or show the example
   (async function () { var last = await Promise.race([kv('readonly', function (s) { return s.get('last'); }), new Promise(function (r) { setTimeout(r, 1500); })]); if (S.job) return; if (last && last.blob) { openFile(new File([last.blob], last.name, { type: last.blob.type })); return; } example();
